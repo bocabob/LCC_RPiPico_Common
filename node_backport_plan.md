@@ -2,7 +2,8 @@
 
 **Written 2026-12-07. Started the same day on the pilot, PixelLights: Phases 1 and 2 passed their bench on 2026-12-08;
 Phase 3's and Phase 4's on the same day. Phase 5 is in and built (it has no bench). The pilot has passed Phases 1-4,
-so Phase 6 (Rev 33) can be written, and the phases can go to the other nodes.**
+so Phase 6 (Rev 33) can be written, and the phases can go to the other nodes. Rev 33 was written on 2026-12-08, and
+the pilot took it the same day (33.1 and its docs): the pilot is done.**
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
@@ -11,7 +12,7 @@ so Phase 6 (Rev 33) can be written, and the phases can go to the other nodes.**
 | 3 Watchdog | `b29aeef`, benched 2026-12-08 | - | - | - | (not taken) |
 | 4 Appended settings | `c18478f` `b5eb3a6`, benched 2026-12-08 | - | - | - | (not taken) |
 | 5 Layout checks | `a49b0e5` (tool: Common), built; no bench | - | - | - | (not taken) |
-| 6 Standard and docs | Rev 33 written 2026-12-08 (Common); the node's 14 -> 33 and docs to do | - | - | - | - |
+| 6 Standard and docs | Rev 33 written 2026-12-08 (Common); `cb0efd0`: 33.1 and the docs, built | - | - | - | - |
 
 This brings the CommandStation's and the Booster's general node work into the node repos. All six candidates were
 chosen (the user, 2026-12-07). The nodes are Turntable, Roundhouse, Clock_Lights and PixelLights. NodeTest, the
@@ -356,6 +357,25 @@ generator that wrote them may have the fault.
    - the README gains the firmware upgrade's rules (which `.bin`, Flash Size, `f`), the watchdog and the new
      console keys.
 4. **The "Current node projects" note in `LCC_NODE_STANDARD.md`:** the four nodes checked against §7–§7.3 and §10.1.
+
+**PixelLights, 2026-12-08:** `cb0efd0`, items 2 and 3.
+- `StandardVersion.h` is Common's (33), so SNIP reads `33.1`. `CDI.xml` says the same, and `_cdi_data[]` was
+  regenerated: one row changes. `cdi_layout.h` regenerated unchanged.
+- Built with arduino-cli: no warnings. The image's marker reads
+  `LCCFW1|Gamble|Lighting Controller|board=node-v3.0|chip=pico2|hw=3.0|sw=33.1|...`.
+- The README gained:
+  - the firmware upgrade: which `.bin`, Flash Size, the refusals, `f`, and how to get a `.bin`'s CRC-32;
+  - the watchdog;
+  - `cdi_layout.h` and the appended settings;
+  - §10's library rule (it says `src/pico/` is the node's own driver code);
+  - the keys `f`, `w`, `W0`/`W1`;
+  - the new modules.
+- `CLAUDE.md`: v3.0 is the current board (it still said v2.9), with notes on the CDI, the watchdog, the upgrade and
+  the library.
+- Item 4 waits for the rollout. The note already says PixelLights piloted Rev 33. Each node's check goes in with
+  the Rev that follows the rollout, so the Standard's version moves once, not per node.
+- Not benched: nothing here changes behaviour but the version string. The next image loaded on the bench shows
+  `33.1` in JMRI's node info.
 
 ## Rollout and records
 
