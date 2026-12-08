@@ -3,16 +3,17 @@
 **Written 2026-12-07. Started the same day on the pilot, PixelLights: Phases 1 and 2 passed their bench on 2026-12-08;
 Phase 3's and Phase 4's on the same day. Phase 5 is in and built (it has no bench). The pilot has passed Phases 1-4,
 so Phase 6 (Rev 33) can be written, and the phases can go to the other nodes. Rev 33 was written on 2026-12-08, and
-the pilot took it the same day (33.1 and its docs): the pilot is done.**
+the pilot took it the same day (33.1 and its docs): the pilot is done. Clock_Lights took Phases 1-6 the same day
+(built, not yet benched): see [Clock_Lights](#clock_lights-2026-12-08) under Rollout.**
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
-| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | - | - | - | - |
-| 2 Firmware upgrade | `6a9d9dc`, benched 2026-12-08 | - | - | - | (not taken) |
-| 3 Watchdog | `b29aeef`, benched 2026-12-08 | - | - | - | (not taken) |
-| 4 Appended settings | `c18478f` `b5eb3a6`, benched 2026-12-08 | - | - | - | (not taken) |
-| 5 Layout checks | `a49b0e5` (tool: Common), built; no bench | - | - | - | (not taken) |
-| 6 Standard and docs | Rev 33 written 2026-12-08 (Common); `cb0efd0`: 33.1 and the docs, built | - | - | - | - |
+| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | - | - | `7313eaf0`, built | - |
+| 2 Firmware upgrade | `6a9d9dc`, benched 2026-12-08 | - | - | `cdefbaa5`, built | (not taken) |
+| 3 Watchdog | `b29aeef`, benched 2026-12-08 | - | - | `0dc4cd5e` `4dc610b2`, built | (not taken) |
+| 4 Appended settings | `c18478f` `b5eb3a6`, benched 2026-12-08 | - | - | `78122121`, built | (not taken) |
+| 5 Layout checks | `a49b0e5` (tool: Common), built; no bench | - | - | `d7cba6d4`, built | (not taken) |
+| 6 Standard and docs | Rev 33 written 2026-12-08 (Common); `cb0efd0`: 33.1 and the docs, built | - | - | `08b6a956`, built | - |
 
 This brings the CommandStation's and the Booster's general node work into the node repos. All six candidates were
 chosen (the user, 2026-12-07). The nodes are Turntable, Roundhouse, Clock_Lights and PixelLights. NodeTest, the
@@ -383,6 +384,42 @@ generator that wrote them may have the fault.
   node after each change.
 - Bench results go here, under each phase, with the date and the image's CRC (console `f`, once Phase 2 is in).
 - Turntable builds with either breakout (`NodeConfig.h`). Build both before committing.
+
+### Clock_Lights, 2026-12-08
+
+Clock_Lights is PixelLights with a clock display. Before the backport its `src/pico/`, `config_mem_helper.*`,
+`NodeIdentity.*` and `openlcb_user_config.h` were the pilot's byte for byte, and its `CDI.xml` differed only in the
+model ("Fastclock & Lights"). So each phase is the pilot's commit, applied with the model name swapped; the sketch
+and `callbacks.cpp` were edited by hand where its display lines broke the patch's context, and each came out the same
+change as the pilot's.
+
+| Phase | Commit | What differed |
+|---|---|---|
+| 1 | `7313eaf0` | Nothing. The display is on SPI1, the CAN controller on SPI0, so the reset does not touch it. |
+| 2 | `cdefbaa5` | The marker's model: `LCCFW1\|Gamble\|Fastclock & Lights\|board=node-v3.0\|...`. The image is 1.12 MB (the clock faces), so it needs about 1.4 MB of LittleFS's 2 MB. |
+| 3 | `0dc4cd5e`, `4dc610b2` | The audit found the display (below). |
+| 4 | `78122121` | Nothing: the same struct, so `EEPROM_APPENDED_ADDR`'s example is 3700 here too. A scratch copy with the two defines set compiled (+496 bytes). |
+| 5 | `d7cba6d4` | Nothing: `cdi_layout.h` is the pilot's. The same stale `*_ADDR` defines, 2 bytes short, are gone. |
+| 6 | `08b6a956` | The README and `CLAUDE.md` (it said v2.95 was current). |
+
+Every build: 0 warnings, 0 errors. Phase 6's is 1,124,448 bytes, with `sw=33.1` in its marker.
+
+**Phase 3's audit.** Core 1 is `ProcessPixels()`, as on the pilot. The display runs on Core 0, in `loop()`:
+- **A full redraw** (the STYLE button, the 12/24 h corner) sends at most about 270 KB at 20 MHz, about 0.1-0.3 s, and
+  saves the choice in the chip's flash (`EEPROM.h`, one sector erase). Estimated well under 3 s; `w` measures it.
+- **A display that does not answer.** The RA8876 library's `check2dBusy()` polls a million times, 3-5 s, per drawing
+  call. `setupDisplay()` returned on a failed `tft.init()`, but every fast-clock minute, the run/pause state and a touch
+  still drew: seconds lost per draw before the watchdog, a reset per draw with it. `4dc610b2` draws nothing until
+  `tft.init()` has succeeded. Still not covered: with the display's MISO high, `tft.init()` waits for ever in the
+  library's `RA8876_SW_Reset()`, in `setup()`, before the watchdog is armed. That is as before.
+
+**Bench, Clock_Lights** (the user's). Phase 1's and Phase 2's per-node lists, and Phase 3's, plus:
+1. In `w`'s longest turn of `loop()`: a press of STYLE through all five faces, and the 12/24 h corner both ways.
+2. The upgrade of a 1.12 MB image: its time, and that the clock and the lights keep running through it.
+3. After an upgrade, the clock face and 12/24 h are the ones chosen before it (they live in the chip's flash, outside
+   the sketch and LittleFS).
+4. If it is easy to do: boot with the display unplugged. `display init failed: the clock is not drawn` and the node on
+   the bus, or a hang in `setup()` (the case above).
 
 ## Not in this plan
 
