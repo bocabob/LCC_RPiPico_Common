@@ -301,22 +301,22 @@ If you find a new problem and fix it, tell the person. They might want to report
 
 ## Tested configuration
 
-Last tested 2026-11-05 on Windows 11. Each example was built from its `main` branch with a plain
+Last tested 2026-12-08 on Windows 11. Each example was built from its `main` branch with a plain
 `arduino-cli compile .`, in a test sketchbook that held only the libraries in [step 5](#5-install-the-libraries).
 
 | Example | Program storage | Global variables |
 |---|---|---|
-| PixelLights | 145,716 bytes (6%) | 35,688 bytes (6%) |
-| Clock_Lights | 1,111,184 bytes (53%) | 46,752 bytes (8%) |
-| Roundhouse | 141,280 bytes (6%) | 35,640 bytes (6%) |
-| Turntable | 268,756 bytes (12%) | 53,064 bytes (10%) |
+| PixelLights | 158,964 bytes (7%) | 37,032 bytes (7%) |
+| Clock_Lights | 1,114,840 bytes (53%) | 45,912 bytes (8%) |
+| Roundhouse | 145,008 bytes (6%) | 34,804 bytes (6%) |
+| Turntable | 272,508 bytes (13%) | 52,228 bytes (9%) |
 
 These sizes will drift as the examples change. Numbers in the same range are a good sign, not a requirement.
 
 | Component | Version |
 |---|---|
 | arduino-cli | 1.4.1 |
-| Arduino-Pico core (`rp2040:rp2040`) | 6.3.2 |
+| Arduino-Pico core (`rp2040:rp2040`) | 6.5.0 |
 | ACAN2517 | 1.1.16 |
 | I2C_EEPROM | 1.9.4 |
 | LibPrintf | 1.2.13 |
@@ -327,7 +327,7 @@ These sizes will drift as the examples change. Numbers in the same range are a g
 | Adafruit-Servo-Driver-Library-Pi-Pico | No version number; last changed upstream 2023-11-15 |
 
 If a newer version breaks a build, try the one above, for example `arduino-cli lib install "ACAN2517@1.1.16"` or
-`arduino-cli core install rp2040:rp2040@6.3.2`.
+`arduino-cli core install rp2040:rp2040@6.5.0`.
 
 **Not covered by that test, so check these as you go:**
 
