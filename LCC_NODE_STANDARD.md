@@ -56,6 +56,16 @@ rather than restate these rules.
 > LCC (from the CommandStation's, 2026-11-25) follows §10.1: offered only
 > with room in LittleFS, and only an image whose identity marker names its
 > product and board is flashed.
+>
+> Since Rev 33, §7 no longer asks for the `Documentation/` artifacts. The
+> CommandStation's `check_cdi.py` and the Booster's `static_assert`s are the
+> check §7 now asks for, so neither is a deviation any more.
+>
+> `LCC_RPiPico_PixelLights` piloted Rev 33 (`node_backport_plan.md` here,
+> 2026-12-07/08). It has §7's layout check, §7.1's appended settings, §8.1's
+> watchdog, §10.1's image checks and §10.2's CAN driver. Phases 1-4 passed
+> its bench; Phase 5, the layout check, is a build check and has no bench.
+> Turntable, Roundhouse and Clock_Lights take them from it.
 
 ---
 
@@ -73,9 +83,11 @@ rather than restate these rules.
    - [7.2 Factory Reset Button Gesture](#72-factory-reset-button-gesture)
    - [7.3 SNIP Identity Fields (hardware_version / software_version)](#73-snip-identity-fields-hardware_version--software_version)
 8. [Dual-Core Contract](#8-dual-core-contract)
+   - [8.1 Hardware Watchdog](#81-hardware-watchdog)
 9. [Naming Conventions](#9-naming-conventions)
 10. [OpenLCB Integration Rules](#10-openlcb-integration-rules)
    - [10.1 Firmware Upgrade Through LCC](#101-firmware-upgrade-through-lcc)
+   - [10.2 CAN Driver](#102-can-driver)
 11. [Serial CLI Conventions](#11-serial-cli-conventions)
 12. [Per-Project CLAUDE.md Template](#12-per-project-claudemd-template)
 13. [Change Log](#13-change-log)
@@ -541,17 +553,38 @@ new board family's `LCC_BOARD_<FAMILY>_V<NN>` naming.
 
 ## 7. Configuration Memory (CDI/EEPROM) Conventions
 
-- Config is persisted to external I2C EEPROM (or FRAM), described by a CDI
-  XML descriptor, with memory layout and defaults code-generated from it.
-  Three generated artifacts live in each project's `Documentation/`:
-  - `config_mem_map.h` — memory layout (**do not hand-edit**)
-  - `config_mem_reset.c` / `.h` — generated defaults (**do not hand-edit**)
-  - `openlcb-config-<date>.xml` — the CDI descriptor that generated the above
+- Config is persisted to external I2C EEPROM (or FRAM), described by the
+  project's `CDI.xml` (in the sketch folder). Since Rev 33 it is the one
+  source of the layout. Two files are generated from it with
+  `cdi_to_c_array.py`, and both are regenerated whenever it changes:
+  - `_cdi_data[]` in `openlcb_user_config.c`, the CDI the node serves (below);
+  - `cdi_layout.h` (`--layout`): where each segment starts and ends, and
+    where each element directly in a segment starts, worked out as a
+    configuration tool reads the XML (origins, offsets, sizes, replications).
+- `config_mem_t` (`config_mem_helper.h`) is written to match `CDI.xml`.
+  `config_mem_helper.cpp` `static_assert`s it against `cdi_layout.h`: each
+  segment's member starts and ends where the CDI's segment does, and
+  elements are checked where it is worth it. A struct that drifts from the
+  CDI does not compile, and neither does a CDI changed without its struct.
+  Fields that are not in the CDI (event states, for example) go after the
+  CDI's part, at `CDI_SPACE_253_END`.
+  - Reference: `LCC_RPiPico_PixelLights` (`a49b0e5`).
+  - Found there: its generated `*_ADDR` defines were 2 bytes short of its
+    CDI from the Reset Control on, while the struct matched. Nothing failed,
+    because nothing read them.
+  - Before Rev 33, three generated files were to live in `Documentation/`
+    (`config_mem_map.h`, `config_mem_reset.c/.h`, a dated copy of the CDI).
+    Only Turntable had them, dated 2026-01-30, and they stay there as
+    history. The CommandStation's `tools/check_cdi.py` and the Booster's
+    hand-written `static_assert`s do the same check, and they stay.
 - Config structs use `#pragma pack(push, 1)` for exact, predictable memory
-  layout — required because the layout must match the generated map exactly.
+  layout, required because the layout must match `CDI.xml` byte for byte (the
+  check above).
 - `EEPROM_VERSION` (in `BoardSettings.h`) gates whether stored config is
-  considered valid; bump it whenever the CDI/struct layout changes, so a
-  stale EEPROM gets reset to defaults rather than misread.
+  considered valid. Bump it whenever the CDI/struct layout changes, so a
+  stale EEPROM gets reset to defaults rather than misread. A version that
+  only appends settings at the end of the CDI, and moves nothing, may keep
+  the configuration instead (Rev 33, §7.1's appended settings).
 - **Deferred writes**: direct EEPROM writes from an event callback block
   Core 0 for 200–500ms and stall CAN processing. The established pattern is:
   set a `_config_dirty` flag on any state change, and flush from the 100ms
@@ -575,7 +608,10 @@ new board family's `LCC_BOARD_<FAMILY>_V<NN>` naming.
   copy/paste:
   ```
   python cdi_to_c_array.py <project>/CDI.xml -o out.txt
+  python cdi_to_c_array.py <project>/CDI.xml --layout -o <project>/cdi_layout.h
   ```
+  The second line writes `cdi_layout.h` whole. It has no date in it, so an
+  unchanged `CDI.xml` regenerates the same file.
   Splice the byte-array body (between `.cdi = {` and the closing `},`) from
   `out.txt` into `_cdi_data[]`, preserving that project's existing
   formatting immediately before the first byte line (some projects have a
@@ -661,6 +697,31 @@ same update also changes the layout, send `'i'` once. Otherwise defaults are
 rewritten when config byte 0 is blank or the marker holds another version.
 The Booster follows the same rule. The CommandStation rewrites its defaults
 on any marker but its own, 0xFF included.
+
+**Appended settings (Rev 33).** A version that only appends settings at the
+end of `CDI.xml` and moves nothing keeps a chip's configuration:
+- `BoardSettings.h` gives `EEPROM_VERSION_APPENDED_FROM` (the version before)
+  and `EEPROM_APPENDED_ADDR` (the CDI address where the appended settings
+  start). The boot check (`_check_for_nvm_initialization()`) then treats a
+  chip marked with that version this way:
+  - it keeps every byte before that address;
+  - it writes the defaults from that address to the end of `config_mem_t`
+    (`ConfigMemHelper_write_defaults_from()`);
+  - it marks the chip with the new version. If the write fails, the marker
+    stays, so the next boot tries again.
+- Any other version change still writes every default. Remove both defines
+  with the next change that moves anything; until a change appends
+  something they stay commented out.
+- Fields that are not in the CDI sit after the CDI's part (§7), so they move
+  up past the appended settings. The defaults written from
+  `EEPROM_APPENDED_ADDR` on cover them too. PixelLights' event states are
+  such fields: they come back as unknown.
+- Default event IDs are numbered in the order the defaults are loaded, so an
+  appended setting's default event takes the next number and moves none.
+- References: the Booster's 8 → 9 (its RailCom detector, 2026-11-27), and
+  PixelLights' bench of 2026-12-08: a test build appended a segment at
+  3700, and the chip kept its settings while the new setting read its
+  default.
 
 When a new protected item is needed, claim the next unused offset, document
 it in this table with its status, and shrink the "Reserved" row accordingly.
@@ -954,6 +1015,49 @@ per the convention below as of Rev 14.
 - All motor/LED/calibration logic must be non-blocking — `millis()`-based
   timers only, never `delay()`, on either core.
 
+### 8.1 Hardware Watchdog
+
+Every node runs the RP2350's hardware watchdog over both loops (Rev 33). A
+hung `loop()` drops the node off LCC. A hung `loop1()` freezes its outputs
+while the node still answers. Either way the chip resets, and the boot says
+so.
+
+- **Both loops:** each core counts the turns of its loop. `loop1()` feeds the
+  watchdog, at most every 100 ms, and only while `loop()`'s count moves. So
+  the chip resets `NODE_WATCHDOG_TIMEOUT_MS` (`BoardSettings.h`, 3000) after
+  either loop was last seen running.
+- **Arming:** it is armed once both loops have run a turn, never in
+  `setup()`, and never disarmed.
+- **Long jobs feed it as they go:**
+  - **Feed:** `NodeWatchdog_feed()` counts as a turn of the calling core.
+    Core 1 feeds only when it sees Core 0's count move, so a long job on
+    Core 0 cannot hide a hung Core 1.
+  - **The known long jobs:** every direct EEPROM access in
+    `config_mem_helper.cpp` (each pauses 10 ms), and §10.1's pause before the
+    upgrade's reboot. The wipes (§11) take over 5 s.
+  - **Audit:** before a node takes the watchdog, check it for anything else
+    that stays in one turn for over a second.
+- **Which core stopped:** each core watches the other. When the other has
+  not moved for a third of the timeout, it notes which core in watchdog
+  scratch register 0, which survives the reset. The boot after a watchdog
+  reset reports it.
+- **Deliberate reboots:** `rp2040.reboot()` is not a watchdog reset; the SDK
+  tells them apart by scratch register 4. Neither is a power-on, the reset
+  button or an upload.
+- **Console (§11):**
+  - `w` shows the state, and the longest turn of each loop since the last
+    `w`.
+  - `W0` and `W1` stop `loop()` and `loop1()` on purpose, to test it.
+- **References:**
+  - `LCC_RPiPico_PixelLights`'s `node_watchdog.*` (`b29aeef`). On its bench
+    of 2026-12-08 the longest turn over two hours was 0.9 ms.
+  - The CommandStation's `callbacks_watchdog.*`, where this design came
+    from; its console is on Core 1.
+  - The Booster's one-core `booster_watchdog.*`.
+
+What a node holds off after a watchdog reset is its own business. The
+CommandStation keeps the main track off; the other nodes need nothing.
+
 ## 9. Naming Conventions
 
 Consistent across all four current projects:
@@ -1056,9 +1160,77 @@ filesystem. Two guards make sure a node never offers an upgrade it cannot finish
    which sees only the libraries the profile lists, so leave profiles out unless they list every
    library the node uses.
 
+4. **The image is checked before it replaces this one (Rev 33).** Nothing is flashed unless all
+   of these hold. If one fails, nothing is flashed: the node says why on the console, does not
+   reboot, and carries on.
+   - **Its identity.** Every image carries one marker string, kept in the image by
+     `__attribute__((used))`:
+     `LCCFW1|<manufacturer>|<model>|board=<board>|chip=<pico2 or pico2w>|hw=<hw>|sw=<sw>|built=<date time>`.
+     The manufacturer and model are the SNIP fields, taken from the same macros as the SNIP
+     block and `CDI.xml` (§7.3). `board=` names the board selection, plus any build option that
+     changes the wiring: Turntable's breakout, the CommandStation's `track=`. The image is
+     scanned for the marker as its bytes arrive. Its manufacturer, model, board and chip, and any
+     node-specific field, must match the running firmware's; the versions may differ either way.
+     An image with no marker (another product, or a build from before the check) is refused.
+   - **Each write in its place.** A write is placed by its address. The next byte is appended,
+     and a resend of bytes already taken is answered OK and skipped. A hole or an overlap
+     refuses the image. Appending writes in arrival order let a JMRI resend, or a short datagram,
+     shift the rest of the image (the Booster, 2026-11-26).
+   - **A `.bin`.** A `.uf2` or an `.elf` carries the marker too, and flashed, it leaves a board
+     that runs only after a USB reload. Their first bytes give them away.
+   - **A session that stops ends itself.** No write for 30 s ends it the same way.
+
+   Around them:
+   - The Freeze's "ready" (Initialization Complete) is tried once, then again from `loop()`.
+     It is never a loop in the callback: since OpenLcbCLib `76957356` a send that cannot go
+     waits in a queue only `loop()` drains.
+   - The node may hold its outputs for the session (`NodeFirmware_hold()`). The Booster holds its
+     track off; Turntable refuses new moves and its other actions, and finishes a move already
+     running.
+   - The pause before the reboot feeds the watchdog (§8.1).
+   - Boot prints the marker and the running image's CRC-32 (zlib's, from `XIP_BASE` to
+     `__flash_binary_end`), which equals the CRC of the `.bin` that was loaded. Console `f` shows
+     both, with the upgrade's state.
+
+   References: `LCC_RPiPico_PixelLights`'s `node_firmware.*` (`6a9d9dc`; its bench of 2026-12-08
+   refused another node's image, one without a marker and a `.uf2`, and loaded good images with
+   matching CRCs), the Booster's `booster_firmware.*`, and the CommandStation's
+   `firmware_identity.*`.
+
 **Adoption:** `LCC_RPiPico_CommandStation` has all three (2026-10-13: a "4MB (no FS)" build
 stops at the `#error`, and a firmware upload over WiFi passed on the bench with the guards in). The other
 nodes add them when next worked on; each node's own repo says whether it offers firmware upgrade.
+The fourth (Rev 33): the CommandStation and the Booster have it, and PixelLights since 2026-12-07.
+Turntable, Roundhouse and Clock_Lights take `node_firmware.*` from PixelLights.
+
+### 10.2 CAN Driver
+
+Every node's `src/pico/rpi_pico_can_drivers.cpp` (MCP2517/2518 through ACAN2517) does three things
+(Rev 33):
+
+1. **It resets the controller before `can.begin()`.** It sends the SPI RESET instruction (`0x0000`)
+   with chip select under its own control, then pauses 10 ms. `SPI.begin(false)` keeps the CS pin
+   a plain GPIO until ACAN2517 takes it. A watchdog reset or a USB upload leaves the controller
+   running, and `can.begin()` then times out waiting for Configuration mode (error `0x1`).
+2. **It says why `can.begin()` failed:** its error code, on the console.
+3. **A node alone on the bus drops frames instead of stopping.** A frame leaves only when another
+   node acknowledges it. With no other node, the controller's FIFO fills and every send fails.
+   OpenLcbCLib then waits without limit for the rest of a message whose first frame went out, so
+   `loop()` stops for good, and with §8.1's watchdog the node resets every 3 s. So the driver
+   drops frames, reported as sent, in two cases:
+   - nothing has left for `CAN_TX_STALL_MS` (100 ms) and the controller reports error-passive or
+     bus-off (`CiTREC`'s `TXBP`/`TXBO`);
+   - nothing has left for `CAN_TX_GIVE_UP_MS` (1 s), whatever it reports.
+
+   It goes back to sending once a frame is taken. A busy bus drains in a few ms with a low error
+   count, so it only waits. One console line marks each change (`CAN: nothing has left ...`,
+   `CAN: frames leaving again (n dropped ...)`), and `RPiPicoCanDriver_tx_dropping()` says which
+   state it is in.
+
+The TX FIFO size is not set here. The ACAN2517 default is 16; Turntable and Roundhouse set 10, and
+no reason for the 10 is recorded. References: the Booster's driver (`4782235`, from the
+CommandStation's) and `LCC_RPiPico_PixelLights`'s (`b3f76bf`; its bench of 2026-12-08: no cable,
+then the cable, then a USB upload without a power cycle).
 
 ## 11. Serial CLI Conventions
 
@@ -1075,6 +1247,9 @@ keep these consistent and don't repurpose them for node-specific commands:
 | `x` | Load app defaults |
 | `z` | Re-apply config values from NVM |
 | `N` | Provision/re-provision node identity block (see [§7.1](#71-protected-nvm-region-above-config_mem_size)) — two-step with `Y` confirm |
+| `f` | Firmware: this image's identity marker and CRC-32, and the upgrade's state ([§10.1](#101-firmware-upgrade-through-lcc)) |
+| `w` | Watchdog: its state, and the longest turn of each loop since the last `w` ([§8.1](#81-hardware-watchdog)) |
+| `W0` / `W1` | Stop `loop()` / `loop1()` on purpose, to test the watchdog: the board resets ([§8.1](#81-hardware-watchdog)) |
 
 Node-specific commands (e.g. Roundhouse's `t`/`q` for fast-clock query) are
 fine to add — just don't collide with the table above, and document new
@@ -1174,3 +1349,4 @@ Each row bumps `LCC_NODE_STANDARD_REVISION` in `StandardVersion.h` by one — se
 | 30 | 2026-11-25 | §7.1's registry: `+13` now also holds `LCC_RPiPico_Booster`'s track current calibration (the same power stage, format and meaning; its console's `M`), and `+17` (4 bytes) is claimed by the Booster for its supply-voltage calibration (`V`), in `+13`'s format. The reserved row is now `+21` (43 bytes). Found on the Booster's int_v1 bench (its `int_v1_bringup.md` C3 step 1a, 2026-11-18): the RP2350's ADC reference is the Pico 2's own filtered 3V3 (3.239 V on that board), not the 3.300 V the code assumes, and it varies from one Pico to the next. The CommandStation's VM reading has the same cause and could take `+17` the same way. Nodes pick up `"30.<patch>"` at their next release, per §7.3. |
 | 31 | 2026-11-25 | §7.1: the `EEPROM_VERSION` marker check is backported to Turntable, Roundhouse, Clock_Lights and PixelLights (compiled, not run on their hardware), with one rule for chips that already hold a configuration: no marker at all (0xFF) means firmware from before the marker, so the configuration is kept, taken as the firmware's version, and marked. The update that brings the marker therefore does not wipe a deployed node; if it also changes the layout, `'i'` once. The Booster takes the same rule; the CommandStation keeps its own (any other marker rewrites the defaults). The "Current node projects" note: the Booster checked against §7–§7.3 (followed, with the CommandStation's `Documentation/` deviation; its firmware upgrade over LCC, ported from the CommandStation's the same day, follows §10.1). `StandardVersion.h` is now 31: Rev 30 had not bumped it. Nodes pick up `"31.<patch>"` at their next release, per §7.3. |
 | 32 | 2026-11-26 | §11: the console's configuration wipes are whole words, `erase` (was `r`, to `0xFF`) and `clear` (was `c`, to `0x00`), each confirmed with `Y` within 15 s (any other key cancels) and each followed by a reboot. From the user, after an `r` typed for `t` wiped the Booster's settings in its C6 set-up on the layout (its `int_v1_bringup.md`). Two faults came to light with it, and both are fixed. CDI reads and writes go through the RAM copy, which the wipe left stale, so a JMRI write afterwards landed alone in a wiped EEPROM; the reboot fixes that. The 32 KB wipe also overran the Booster's 3 s hardware watchdog; a node with one now feeds it through the wipe. Done in the Booster (its image H), Turntable, Roundhouse, Clock_Lights and PixelLights (compiled; none of the four has a hardware watchdog). §7.1 and §7.2's mentions of `r`/`c` now name the words. `StandardVersion.h` is 32. Nodes pick up `"32.<patch>"` at their next release, per §7.3. |
+| 33 | 2026-12-08 | The CommandStation's and the Booster's general node work becomes the standard, piloted on `LCC_RPiPico_PixelLights` (`node_backport_plan.md` here). §7: `CDI.xml` is the one source of the layout. `cdi_to_c_array.py --layout` writes `cdi_layout.h`, and `config_mem_t` is `static_assert`ed against it. This replaces the three `Documentation/` artifacts (the user, 2026-12-08), which only Turntable had. §7.1: a version that only appends settings keeps the configuration (`EEPROM_VERSION_APPENDED_FROM`, `EEPROM_APPENDED_ADDR`), and only the appended bytes get defaults. New §8.1: the hardware watchdog over both loops, 3 s, fed by long jobs. §10.1 (4): an image is flashed only when its identity marker names this product, board and chip; writes are placed by address; only a `.bin`; 30 s ends a stopped session; "ready" is retried from `loop()`. New §10.2: the CAN driver resets the controller before `can.begin()` and drops frames when no node acknowledges them. §11: `f`, `w`, `W0`/`W1`. On PixelLights, Phases 1-4 passed the bench on 2026-12-08, and the layout check stops a build with a moved field. Turntable, Roundhouse and Clock_Lights take them next. `StandardVersion.h` is 33. Nodes pick up `"33.<patch>"` at their next release, per §7.3. |

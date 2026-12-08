@@ -11,7 +11,7 @@ so Phase 6 (Rev 33) can be written, and the phases can go to the other nodes.**
 | 3 Watchdog | `b29aeef`, benched 2026-12-08 | - | - | - | (not taken) |
 | 4 Appended settings | `c18478f` `b5eb3a6`, benched 2026-12-08 | - | - | - | (not taken) |
 | 5 Layout checks | `a49b0e5` (tool: Common), built; no bench | - | - | - | (not taken) |
-| 6 | - | - | - | - | - |
+| 6 Standard and docs | Rev 33 written 2026-12-08 (Common); the node's 14 -> 33 and docs to do | - | - | - | - |
 
 This brings the CommandStation's and the Booster's general node work into the node repos. All six candidates were
 chosen (the user, 2026-12-07). The nodes are Turntable, Roundhouse, Clock_Lights and PixelLights. NodeTest, the
@@ -42,6 +42,9 @@ the CommandStation.
    (with `NodeConfig.h`'s parallel breakout).
    - *Recommended:* commit or set those aside yourself before the phase that touches them. The plan builds on top
      and does not stage them.
+   - **Roundhouse decided (the user, 2026-12-08):** its reset is committed as it was (`9744a87`, with its
+     `mDriverTransmitFIFOSize = 10`). Phase 1 builds on it. Turntable's `BoardSettings.h` / `NodeConfig.h` remain
+     yours: ask before the phase that touches them.
 3. **Turntable and the watchdog** (Phase 3). A watchdog reset during a move stops the stepper where it is, and the
    bridge re-homes on boot.
    - Is that acceptable?
@@ -50,6 +53,9 @@ the CommandStation.
 4. **Turntable during a firmware upgrade** (Phase 2). The Booster holds its track off for the whole upgrade.
    - *Recommended:* Turntable refuses new moves from Freeze until the reboot, and finishes a move already running.
    - The other nodes keep running.
+   - **Decided (the user, 2026-12-08):** from Freeze until the reboot, or until the upgrade ends without one,
+     Turntable refuses new moves and its other application actions; a move already running finishes.
+     `NodeFirmware_hold()` in its `callbacks.cpp` does it.
 5. **When the standard gets the new rules.** The identity marker (Phase 2) and the appended-settings rule (Phase 4)
    are not in the standard; the CAN behaviour and the watchdog are fleet practice but unwritten.
    - *Recommended:* one revision (33) written once the pilot has passed Phases 1-4, so it records what has run. The
@@ -333,7 +339,8 @@ generator that wrote them may have the fault.
 
 ## Phase 6: Standard revision and docs
 
-1. **Standard Rev 33** (Decision 5), written after the pilot passes Phases 1-4:
+1. **Standard Rev 33** (Decision 5), written after the pilot passes Phases 1-4. **Written 2026-12-08** (§7, §7.1,
+   new §8.1, §10.1 (4), new §10.2, §11's keys, §13's row, `StandardVersion.h` 33):
    - §10.1 gains the identity marker and the image checks (A1-A4);
    - §7.1 gains the appended-settings rule;
    - the CAN driver's empty-bus behaviour and the watchdog become fleet rules;
