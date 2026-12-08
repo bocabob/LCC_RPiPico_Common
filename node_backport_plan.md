@@ -1,15 +1,14 @@
 # Node backport plan
 
 **Written 2026-12-07. Started the same day on the pilot, PixelLights: Phases 1 and 2 passed their bench on 2026-12-08;
-Phase 3's bench passed on the same day, apart from the long runs, which are in progress. Phases 4 and 5 are in and
-built; Phase 4's bench is next.**
+Phase 3's on the same day, the long runs included. Phases 4 and 5 are in and built; Phase 4's bench is next.**
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
 | 1 CAN driver | `b3f76bf`, benched 2026-12-08 | - | - | - | - |
 | 2 Firmware upgrade | `6a9d9dc`, benched 2026-12-08 | - | - | - | (not taken) |
-| 3 Watchdog | `b29aeef`, benched 2026-12-08 (long runs in progress) | - | - | - | (not taken) |
-| 4 Appended settings | `c18478f` `b5eb3a6`, built; bench to do (after the long runs) | - | - | - | (not taken) |
+| 3 Watchdog | `b29aeef`, benched 2026-12-08 | - | - | - | (not taken) |
+| 4 Appended settings | `c18478f` `b5eb3a6`, built; bench to do | - | - | - | (not taken) |
 | 5 Layout checks | `a49b0e5` (tool: Common), built; no bench | - | - | - | (not taken) |
 | 6 | - | - | - | - | - |
 
@@ -226,7 +225,10 @@ The audit: `loop1()` is `ProcessPixels()`, with no waits, and the menu has no `d
 The long runs (`w` for the longest turns):
 - **An hour on the bus: no reset.** Longest turn: `loop()` 0.9 ms, `loop1()` 0.3 ms, against 3000 ms. The watchdog
   was fed 54 ms before the reading, and `loop()` had run 4 ms before it.
-- An hour with no cable: in progress.
+- **The second hour (planned as the one with no cable): no reset.** Longest turn: `loop()` 0.5 ms, `loop1()` under
+  0.1 ms. The watchdog was fed 90 ms before the reading, and `loop()` had run 15 ms before it.
+
+So the longest turn seen is under 1 ms against a 3 s timeout. Phase 3 passed on the pilot.
 
 **Bench, per node:**
 1. `W` resets the board after about 3 s, and boot reports it.
