@@ -1,14 +1,15 @@
 # Node backport plan
 
 **Written 2026-12-07. Started the same day on the pilot, PixelLights: Phases 1 and 2 passed their bench on 2026-12-08;
-Phase 3's on the same day, the long runs included. Phases 4 and 5 are in and built; Phase 4's bench is next.**
+Phase 3's and Phase 4's on the same day. Phase 5 is in and built (it has no bench). The pilot has passed Phases 1-4,
+so Phase 6 (Rev 33) can be written, and the phases can go to the other nodes.**
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
 | 1 CAN driver | `b3f76bf`, benched 2026-12-08 | - | - | - | - |
 | 2 Firmware upgrade | `6a9d9dc`, benched 2026-12-08 | - | - | - | (not taken) |
 | 3 Watchdog | `b29aeef`, benched 2026-12-08 | - | - | - | (not taken) |
-| 4 Appended settings | `c18478f` `b5eb3a6`, built; bench to do | - | - | - | (not taken) |
+| 4 Appended settings | `c18478f` `b5eb3a6`, benched 2026-12-08 | - | - | - | (not taken) |
 | 5 Layout checks | `a49b0e5` (tool: Common), built; no bench | - | - | - | (not taken) |
 | 6 | - | - | - | - | - |
 
@@ -269,6 +270,16 @@ Built: 0 warnings, 0 errors. The new path links only when the defines are set.
 
 The real build's `.bin` and the throwaway's are `5_real_PixelLights_Phase4.bin` and
 `6_THROWAWAY_appended_setting_v9.bin`.
+
+**PixelLights bench, 2026-12-08 (the user): passed.** Every image went in through JMRI's Download Firmware.
+1. `5_real` (the Phase 4 build, CRC-32 `7f0c9763`): `Configuration Memory has been previously initialized`.
+2. `6_THROWAWAY` (CRC-32 `50112acb`, sw `14.99`): `EEPROM_VERSION 8 -> 9: keeping the configuration; defaults written
+   from address 3700 on (what this version added)`. The settings stayed, and the bench test setting read its default.
+3. `z` marked the chip as version 8 again.
+4. `5_real` once more: `previously initialized`, the same node ID, and the settings kept.
+
+No upgrade's reboot was a watchdog reset: the 2 s pause before it is fed (Phase 3). LittleFS showed 2032-2034 KB free
+throughout.
 
 **Bench, on the pilot only:**
 1. A throwaway build appends one setting and bumps the version, with the two defines set.
