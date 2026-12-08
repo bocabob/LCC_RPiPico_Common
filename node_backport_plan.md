@@ -3,17 +3,18 @@
 **Written 2026-12-07. Started the same day on the pilot, PixelLights: Phases 1 and 2 passed their bench on 2026-12-08;
 Phase 3's and Phase 4's on the same day. Phase 5 is in and built (it has no bench). The pilot has passed Phases 1-4,
 so Phase 6 (Rev 33) can be written, and the phases can go to the other nodes. Rev 33 was written on 2026-12-08, and
-the pilot took it the same day (33.1 and its docs): the pilot is done. Clock_Lights took Phases 1-6 the same day
-(built, not yet benched): see [Clock_Lights](#clock_lights-2026-12-08) under Rollout.**
+the pilot took it the same day (33.1 and its docs): the pilot is done. Clock_Lights and Roundhouse took Phases 1-6
+the same day (built, not yet benched): see [Clock_Lights](#clock_lights-2026-12-08) and
+[Roundhouse](#roundhouse-2026-12-08) under Rollout.**
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
-| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | - | - | `7313eaf0`, built | - |
-| 2 Firmware upgrade | `6a9d9dc`, benched 2026-12-08 | - | - | `cdefbaa5`, built | (not taken) |
-| 3 Watchdog | `b29aeef`, benched 2026-12-08 | - | - | `0dc4cd5e` `4dc610b2`, built | (not taken) |
-| 4 Appended settings | `c18478f` `b5eb3a6`, benched 2026-12-08 | - | - | `78122121`, built | (not taken) |
-| 5 Layout checks | `a49b0e5` (tool: Common), built; no bench | - | - | `d7cba6d4`, built | (not taken) |
-| 6 Standard and docs | Rev 33 written 2026-12-08 (Common); `cb0efd0`: 33.1 and the docs, built | - | - | `08b6a956`, built | - |
+| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | - | `33f4b2a`, built | `7313eaf0`, built | - |
+| 2 Firmware upgrade | `6a9d9dc`, benched 2026-12-08 | - | `a0bb00b`, built | `cdefbaa5`, built | (not taken) |
+| 3 Watchdog | `b29aeef`, benched 2026-12-08 | - | `d283be3`, built | `0dc4cd5e` `4dc610b2`, built | (not taken) |
+| 4 Appended settings | `c18478f` `b5eb3a6`, benched 2026-12-08 | - | `a814207`, built | `78122121`, built | (not taken) |
+| 5 Layout checks | `a49b0e5` (tool: Common), built; no bench | - | `fe5f2a7`, built | `d7cba6d4`, built | (not taken) |
+| 6 Standard and docs | Rev 33 written 2026-12-08 (Common); `cb0efd0`: 33.1 and the docs, built | - | `c5e0d44`, built | `08b6a956`, built | - |
 
 This brings the CommandStation's and the Booster's general node work into the node repos. All six candidates were
 chosen (the user, 2026-12-07). The nodes are Turntable, Roundhouse, Clock_Lights and PixelLights. NodeTest, the
@@ -420,6 +421,46 @@ Every build: 0 warnings, 0 errors. Phase 6's is 1,124,448 bytes, with `sw=33.1` 
    the sketch and LittleFS).
 4. If it is easy to do: boot with the display unplugged. `display init failed: the clock is not drawn` and the node on
    the bus, or a hang in `setup()` (the case above).
+
+### Roundhouse, 2026-12-08
+
+Roundhouse shares the pilot's library, but its sketch, `callbacks.cpp`, `config_mem_helper.*` and `CDI.xml` are its
+own: up to 16 bay doors on servos (a PCA9685), two lights and a NeoPixel strip. So `node_firmware.*` and
+`node_watchdog.*` are the pilot's files, with the model swapped, and the changes to Roundhouse's own files were made
+by hand to the same effect as the pilot's.
+
+| Phase | Commit | What differed |
+|---|---|---|
+| 1 | `33f4b2a` | It builds on the user's reset (`9744a87`), which stays as it was, with its TX FIFO of 10 and its `LOG_SETUP` block. The `can.begin()` error print went into the branch without `LOG_SETUP`. |
+| 2 | `a0bb00b` | The marker's model: `LCCFW1\|Gamble\|Roundhouse Controller\|board=node-v3.0\|...`. `callbacks.cpp` had its own upgrade code (PicoOTA and LittleFS staging, with its own statics); it now passes through to `node_firmware.*`, as on the pilot. The image is about 155 KB. |
+| 3 | `d283be3` | `NODE_WATCHDOG_TIMEOUT_MS` in `BoardSettings.h`. Its own `config_mem_helper.cpp` feeds in its direct EEPROM path (the audit, below). |
+| 4 | `a814207` | `_load_defaults()` split out of the reset as on the pilot, with the node's own defaults after it. `EEPROM_APPENDED_ADDR`'s example is 804, the end of the CDI's part. The door states (below). |
+| 5 | `fe5f2a7` | The doors-and-lights segment has no `<name>` in the CDI, so it is `CDI_SEGMENT_2_*`. The same stale `*_ADDR` defines as the pilot's, 2 bytes short (`RESET_CONTROL_ADDR` 0x7D for 127, `ATTRIBUTES_ADDR` 0x7E for 128), are gone. |
+| 6 | `c5e0d44` | The README and `CLAUDE.md` (it said v2.5-v2.8 was current, and named `Documentation/` files this repo never had). |
+
+Every build: 0 warnings, 0 errors. Phase 6's is 154,640 bytes, with `sw=33.1` in its marker.
+
+**Phase 3's audit.** Core 1 is `driveServos()`. The PCA9685 is on I2C0 (gp12/13) and the EEPROM on I2C1 (`Wire1`,
+gp6/7), so neither core waits on the other's bus. Core 0's long work is the EEPROM: each direct access pauses 10 ms
+before and after, so a wipe (`clear`, `erase`, `i`) takes over 10 s, and the deferred write of the door states
+(3 s after the last change) goes the same way. Both are fed, in `config_mem_helper.cpp`'s direct path.
+`setup1()`'s waits come before the watchdog is armed.
+
+**The door states after a defaults write** (found in Phase 4; not changed, the user's call). Each door's saved status
+and position live in `Servos[]`, after the CDI's part. The defaults leave them at zero, and `setServoDefaults()`
+reads status 0 as a valid "closed" at position 0. So at the next boot each door goes to the middle of its travel
+(closed is -45 by default, open +70) and reports closed. Its other branch, for a status that is neither 0 nor 1,
+closes each door at its `servo_min`. That already happens after a fresh chip, a new `EEPROM_VERSION` and `i`, and
+appended settings would do the same, since the fields after the CDI's part get the defaults. A fix would make the
+defaults set each door's status to -1, so the boot closes the doors.
+
+**Bench, Roundhouse** (the user's). Phase 1's and Phase 2's per-node lists, and Phase 3's, plus:
+1. Phase 1 with its TX FIFO of 10: the frames dropped with no other node on the bus, and none lost with one.
+2. In `w`'s longest turn of each loop: Open All and Close All with every door configured, and the deferred write
+   about 3 s after.
+3. A wipe (`i`, then `erase`) runs to the end, over 10 s, with no watchdog reset.
+4. The upgrade of a 155 KB image: the doors and the lights answer events through it.
+5. After `i` and a reboot, where the doors go (the code says: the middle of their travel, reported closed).
 
 ## Not in this plan
 
