@@ -289,6 +289,7 @@ Booster's struct once sat 2 bytes off its CDI for two phases.
 **§7 needs a look at the same time.** It says three generated files live in each `Documentation/` (`config_mem_map.h`,
 `config_mem_reset.*`, the dated CDI). Only Turntable has them, dated 2026-01-30; Roundhouse, Clock_Lights and
 PixelLights have none. Either regenerate them, or let the checker replace them (a standard change: Phase 6).
+- **Decided (the user, 2026-12-08): the checker replaces them.** Phase 6 writes it into §7.
 
 **Bench:** none; a build with a field moved fails.
 
@@ -310,7 +311,7 @@ The stale `*_ADDR` defines are gone (below). `ConfigMemHelper_write()` used `NOD
 Checked with a copy where `node_name[62]` replaced `[63]`: the build stops at `nodeid: where CDI.xml's segment ends`
 and every check after it. The real build: 0 warnings, 0 errors, the same size.
 
-Still open: §7's `Documentation/` files, above. Settle them in Phase 6.
+§7's `Documentation/` files: replaced by the checker (the user, 2026-12-08). Phase 6 writes it.
 
 **Found on PixelLights (2026-12-08):** `config_mem_t` itself matches `CDI.xml`. The compiler puts the controls at 148
 and the strings at 268, as the CDI does. But `config_mem_helper.h`'s generated address defines are 2 bytes short:
@@ -325,7 +326,10 @@ generator that wrote them may have the fault.
    - §10.1 gains the identity marker and the image checks (A1-A4);
    - §7.1 gains the appended-settings rule;
    - the CAN driver's empty-bus behaviour and the watchdog become fleet rules;
-   - §7's generated files are settled (Phase 5);
+   - §7's three generated `Documentation/` files give way to the checker (the user, 2026-12-08). `CDI.xml` in the
+     sketch folder is the one source. Each CDI change regenerates `_cdi_data[]` and `cdi_layout.h` with
+     `cdi_to_c_array.py`, and the node `static_assert`s `config_mem_t` against `cdi_layout.h`. Turntable's old files
+     stay as history;
    - `StandardVersion.h` here goes to 33, with a §13 row.
 2. **Each node:** `StandardVersion.h` 14 → 33, so the SNIP software version reads `"33.<patch>"`. `CDI.xml`'s
    `<softwareVersion>` mirrors it, and `_cdi_data[]` is regenerated (§7.3).
