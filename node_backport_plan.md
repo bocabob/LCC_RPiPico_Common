@@ -3,18 +3,18 @@
 **Written 2026-12-07. Started the same day on the pilot, PixelLights: Phases 1 and 2 passed their bench on 2026-12-08;
 Phase 3's and Phase 4's on the same day. Phase 5 is in and built (it has no bench). The pilot has passed Phases 1-4,
 so Phase 6 (Rev 33) can be written, and the phases can go to the other nodes. Rev 33 was written on 2026-12-08, and
-the pilot took it the same day (33.1 and its docs): the pilot is done. Clock_Lights and Roundhouse took Phases 1-6
-the same day (built, not yet benched): see [Clock_Lights](#clock_lights-2026-12-08) and
-[Roundhouse](#roundhouse-2026-12-08) under Rollout.**
+the pilot took it the same day (33.1 and its docs): the pilot is done. Clock_Lights, Roundhouse and Turntable took
+Phases 1-6 the same day (built, not yet benched): see [Clock_Lights](#clock_lights-2026-12-08),
+[Roundhouse](#roundhouse-2026-12-08) and [Turntable](#turntable-2026-12-08) under Rollout.**
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
-| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | - | `33f4b2a`, built | `7313eaf0`, built | - |
-| 2 Firmware upgrade | `6a9d9dc`, benched 2026-12-08 | - | `a0bb00b`, built | `cdefbaa5`, built | (not taken) |
-| 3 Watchdog | `b29aeef`, benched 2026-12-08 | - | `d283be3`, built | `0dc4cd5e` `4dc610b2`, built | (not taken) |
-| 4 Appended settings | `c18478f` `b5eb3a6`, benched 2026-12-08 | - | `a814207` `b837256`, built | `78122121`, built | (not taken) |
-| 5 Layout checks | `a49b0e5` (tool: Common), built; no bench | - | `fe5f2a7`, built | `d7cba6d4`, built | (not taken) |
-| 6 Standard and docs | Rev 33 written 2026-12-08 (Common); `cb0efd0`: 33.1 and the docs, built | - | `c5e0d44`, built | `08b6a956`, built | - |
+| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | `c577b4a`, built | `33f4b2a`, built | `7313eaf0`, built | - |
+| 2 Firmware upgrade | `6a9d9dc`, benched 2026-12-08 | `139d065`, built | `a0bb00b`, built | `cdefbaa5`, built | (not taken) |
+| 3 Watchdog | `b29aeef`, benched 2026-12-08 | `274a617`, built | `d283be3`, built | `0dc4cd5e` `4dc610b2`, built | (not taken) |
+| 4 Appended settings | `c18478f` `b5eb3a6`, benched 2026-12-08 | `b9d7fc0`, built | `a814207` `b837256`, built | `78122121`, built | (not taken) |
+| 5 Layout checks | `a49b0e5` (tool: Common), built; no bench | `6a4c511`, built | `fe5f2a7`, built | `d7cba6d4`, built | (not taken) |
+| 6 Standard and docs | Rev 33 written 2026-12-08 (Common); `cb0efd0`: 33.1 and the docs, built | `a361451`, built | `c5e0d44`, built | `08b6a956`, built | - |
 
 This brings the CommandStation's and the Booster's general node work into the node repos. All six candidates were
 chosen (the user, 2026-12-07). The nodes are Turntable, Roundhouse, Clock_Lights and PixelLights. NodeTest, the
@@ -48,11 +48,16 @@ the CommandStation.
    - **Roundhouse decided (the user, 2026-12-08):** its reset is committed as it was (`9744a87`, with its
      `mDriverTransmitFIFOSize = 10`). Phase 1 builds on it. Turntable's `BoardSettings.h` / `NodeConfig.h` remain
      yours: ask before the phase that touches them.
+   - **Turntable decided (the user, 2026-12-08):** the backport adds its lines to `BoardSettings.h` and commits only
+     them (staged from the committed file plus the edit); your stepper settings and `NodeConfig.h`'s breakout stay
+     uncommitted, as they were. `NodeConfig.h` was not touched.
 3. **Turntable and the watchdog** (Phase 3). A watchdog reset during a move stops the stepper where it is, and the
    bridge re-homes on boot.
    - Is that acceptable?
    - With every pin back to an input, does the TMC2209 stay disabled through the reset? That is a hardware
      question.
+   - **Decided (the user, 2026-12-08): armed, 3 s**, as on the other nodes. The TMC2209 question is on Turntable's
+     bench list.
 4. **Turntable during a firmware upgrade** (Phase 2). The Booster holds its track off for the whole upgrade.
    - *Recommended:* Turntable refuses new moves from Freeze until the reboot, and finishes a move already running.
    - The other nodes keep running.
@@ -466,6 +471,58 @@ zeros as the configuration, and the doors still go to the middle. That is unchan
 4. The upgrade of a 155 KB image: the doors and the lights answer events through it.
 5. The door states (`b837256`): with some doors open, `i` and a reboot close every door, and so does `erase`. Then
    open a door, wait 3 s for the save, and reboot: it stays open.
+
+### Turntable, 2026-12-08
+
+Turntable shares the pilot's library, but its sketch, `callbacks.cpp`, `config_mem_helper.*` and `CDI.xml` are its own,
+and it builds for two breakouts (`NodeConfig.h`). So `node_firmware.*` and `node_watchdog.*` are the pilot's files, and
+the changes to Turntable's own files were made by hand to the same effect as Roundhouse's. Your uncommitted
+`BoardSettings.h` (the stepper settings) and `NodeConfig.h` (the parallel breakout) stayed out of every commit: my
+lines in `BoardSettings.h` were staged on their own (Decision 2). Every phase was built for both breakouts: the repo
+as its `NodeConfig.h` stands (parallel), and a scratch copy with the SPI breakout. The only warnings are the display
+libraries' own: 7 from `TFT_eSPI.h` (parallel), 6 from `TFT_eSPI_RA8876`'s `TOUCH_CS` `#warning` (SPI).
+
+| Phase | Commit | What differed |
+|---|---|---|
+| 1 | `c577b4a` | The driver already had the reset and the TX FIFO of 10, with a two-stage SPI diagnostic under `LOG_SETUP`, and its plain `can.begin()` comes after that block. So the change went in by hand; the lines it changes are Roundhouse's `33f4b2a`'s. |
+| 2 | `139d065` | The marker's board names the breakout: `node-v3.0-parallel-tmc2209` or `node-v3.0-spi-tmc2209` (`stepper-v<n>` on the STEPPER boards). `NODE_FIRMWARE_BOARD` is in `BoardSettings.h`, after `NodeConfig.h`: the first try, in `openlcb_user_config.h`, built with `board=node-v3.0`, because the library's headers include that file before `NodeConfig.h` names the breakout. The marker check after the build caught it. The hold (Decision 4) is below. `callbacks.cpp` had its own upgrade code (PicoOTA and LittleFS staging). The images are about 250 KB (parallel) and 280 KB (SPI). |
+| 3 | `274a617` | The audit (below). |
+| 4 | `b9d7fc0` | `EEPROM_APPENDED_ADDR`'s example is 2162, the end of the CDI's part. `References[]` (below). |
+| 5 | `6a4c511` | The segment is "Parameters" (`CDI_PARAMETERS_*`), and its three groups are checked: Track at 128, Doors at 1495, Lights at 2120. The same stale `*_ADDR` defines, 2 bytes short, are gone. `Documentation/`'s generated files from 2026-01-30 stay, as history. |
+| 6 | `a361451` | The README and `CLAUDE.md` (it said the `STEPPER_V295` board was the current target, with an 800×480 display). `_cdi_data[]` holds a comment line inside the array, so the splice now keeps comment lines. |
+
+Every build: no errors, and only the display libraries' warnings. Phase 6's are 252,392 bytes (parallel) and
+282,468 (SPI), with `sw=33.1` and their breakout in the marker.
+
+**The hold during an upgrade** (Decision 4). `NodeFirmware_hold()` in `callbacks.cpp` sets a flag from Freeze until
+the reboot, or until the upgrade ends without one. While it is set, `TurntableCallback()` acts on nothing but a track's
+occupancy (the table commands, track moves, bridge lights and the dimmer are refused), and `touchIO()` acts on no touch
+(the touch screen's moves, door commands and page changes). Each refusal prints a console line. A move under way
+finishes. The door states and RailCom come in by other paths and still reach the display.
+
+**Phase 3's audit.** `loop1()` (homing, calibration, position checks, `runStepper()`) does a step's work per turn,
+with no waits. On Core 0 the one wait is the menu's reboot, `delay(1000)`, under 3 s. A page redraw, from a touch or an
+LCC command, runs in one turn of `loop()`: `w` measures it on the bench. The direct EEPROM path is fed (the wipes take
+over 10 s). `setup1()`'s display start, stepper setup and first page come before the watchdog is armed. Still not
+covered: in the TFT_eSPI display modes, `tft.init()` waits for ever if the display does not answer, in `setup1()`,
+before the watchdog is armed. That is as before.
+
+**`References[]` and appended settings** (Phase 4). An appended version writes the defaults over the node's own fields
+after the CDI's part. `Tracks[]` is worked out again from the CDI at boot. `References[]`, the reference positions
+found by calibration, gets zeros while the CDI's `ReferenceCount` stays, so `positionCheck()` would compare the bridge
+against zeros. `BoardSettings.h`, the README and `CLAUDE.md` say to find the reference positions again after such an
+upgrade. Nothing appends yet. If it matters then, `ConfigMemHelper_write_defaults_from()` could move those fields up
+instead of writing their defaults (not done).
+
+**Bench, Turntable** (the user's). Phase 1's and Phase 2's per-node lists, and Phase 3's, plus:
+1. The other breakout's `.bin` is refused (`for another board`), with both markers printed.
+2. During an upload: a touch and an LCC track command each print `not acted on`; a move started just before it
+   finishes; a track's occupancy still changes the display. After a refused image, both work again.
+3. In `w`'s longest turn of each loop: each page (home, buttons, diagnostic, settings), a half turn, homing and
+   calibration.
+4. `W1` during a move: the bridge stops and the boot homes it. Whether the TMC2209 stays disabled through the reset
+   (the motor free, or holding): Decision 3's hardware question.
+5. Both breakouts, if both are on hand.
 
 ## Not in this plan
 
