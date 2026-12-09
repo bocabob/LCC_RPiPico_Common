@@ -16,8 +16,8 @@ under [Results](#results) at the end, and the plan's status table says "benched 
 | A (1): USB upload | passed 2026-12-09 | | |
 | B (2-3): the bus | passed 2026-12-09 | | |
 | C (4-7): the watchdog | passed 2026-12-09 | | |
-| C (8): the long runs | started 2026-12-09 | | |
-| D (9-15): upgrade over LCC | | | |
+| C (8): the long runs | passed 2026-12-09 | | |
+| D (9-15): upgrade over LCC | passed 2026-12-09 | | |
 | E (16-17): the wipes | | | |
 | F: if easy | | | |
 
@@ -162,8 +162,8 @@ Its README lists these as its CAN test's steps 7 and 8.
 
 ### Clock_Lights, 2026-12-09 (the user)
 
-Steps A, B and C passed, except the long runs (step 8), which started after them. The image is the IDE's build of
-`08b6a956`: `built=Dec  9 2026 14:16:13`, 1,149,692 bytes (the same size as `1_good`), CRC-32 `0c487362`. Node
+Steps A-D passed. A-C, the long runs included, ran on the IDE's build of `08b6a956`: `built=Dec  9 2026 14:16:13`,
+1,149,692 bytes (the same size as `1_good`), CRC-32 `0c487362`. Since D the node runs `1_good`. Node
 `05.01.01.01.94.08`.
 1. **USB upload:** `Firmware upgrade through LCC: offered (2040 KB free in LittleFS)`,
    `Configuration Memory has been previously initialized`, and the watchdog armed once both loops ran. No
@@ -182,4 +182,17 @@ Steps A, B and C passed, except the long runs (step 8), which started after them
    - The corner back to 24 h is not in the log. The taps after the first were let go within 60 ms, the touch's hold
      (`TOUCH_DEBOUNCE_MS`), so each printed `Touch scrX=...` with no `HitTest`. That predates the backport, and the
      redraw is the same either way. The clock was left in 12 h. A touch held a moment sets it back.
-8. **The long runs:** under way.
+8. **The long runs**, both before D:
+   - **On the bus**, with the fast clock at rate 20 (`Current time: 19:05, Rate: 20`): `w` gave
+     `previous reset: THE WATCHDOG`, Core 1. That is step 6's reset, so there was none in the hour. Longest turn:
+     `loop()` 40.5 ms, `loop1()` 0.0 ms (under 0.1 ms; the figure is truncated).
+   - **No cable:** a power-on with the cable out. It booted the IDE's build and printed
+     `CAN: nothing has left for 100 ms ...` once the watchdog was armed. `w` at the end gave
+     `previous reset: not the watchdog` (the power-on), so there was none in the hour. Longest turn: `loop()` 1.7 ms,
+     `loop1()` 0.2 ms.
+   - The heartbeat counts are 32-bit. `loop1()` turns about a million times a second (3,547,695,337 in the hour with
+     no cable, counted from its boot), so its count passes 4,294,967,295 and starts again at 0 a little over an hour
+     after a boot. The watchdog only looks for a change, so the wrap does no harm. A `w` after a longer run can show
+     a smaller count than an earlier one.
+9. **D, the upgrade over LCC (steps 9-15):** passed (the user's report; no console lines kept here). The upload's
+   time for step 9 was not recorded.
