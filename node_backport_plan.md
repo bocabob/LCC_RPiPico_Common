@@ -11,12 +11,12 @@ checklist in [`node_backport_bench.md`](node_backport_bench.md) (2026-12-09).**
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
-| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | `c577b4a`, built | `33f4b2a`, built | `7313eaf0`, built | `e2f5497`, built |
+| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | `c577b4a`, built | `33f4b2a`, built | `7313eaf0`, benched 2026-12-09 | `e2f5497`, built |
 | 2 Firmware upgrade | `6a9d9dc`, benched 2026-12-08 | `139d065`, built | `a0bb00b`, built | `cdefbaa5`, built | (not taken) |
-| 3 Watchdog | `b29aeef`, benched 2026-12-08 | `274a617`, built | `d283be3`, built | `0dc4cd5e` `4dc610b2`, built | (not taken) |
+| 3 Watchdog | `b29aeef`, benched 2026-12-08 | `274a617`, built | `d283be3`, built | `0dc4cd5e` `4dc610b2`, built; benched 2026-12-09 but for the long runs | (not taken) |
 | 4 Appended settings | `c18478f` `b5eb3a6`, benched 2026-12-08 | `b9d7fc0`, built | `a814207` `b837256`, built | `78122121`, built | (not taken) |
 | 5 Layout checks | `a49b0e5` (tool: Common), built; no bench | `6a4c511`, built | `fe5f2a7`, built | `d7cba6d4`, built | (not taken) |
-| 6 Standard and docs | Rev 33 written 2026-12-08 (Common); `cb0efd0`: 33.1 and the docs, built | `a361451`, built | `c5e0d44`, built | `08b6a956`, built | (not taken) |
+| 6 Standard and docs | Rev 33 written 2026-12-08 (Common); `cb0efd0`: 33.1 and the docs, built | `a361451`, built | `c5e0d44`, built | `08b6a956`, benched 2026-12-09 (33.1 in JMRI) | (not taken) |
 
 This brings the CommandStation's and the Booster's general node work into the node repos. All six candidates were
 chosen (the user, 2026-12-07). The nodes are Turntable, Roundhouse, Clock_Lights and PixelLights. NodeTest, the
@@ -453,6 +453,10 @@ Every build: 0 warnings, 0 errors. Phase 6's is 1,124,448 bytes, with `sw=33.1` 
    the sketch and LittleFS).
 4. If it is easy to do: boot with the display unplugged. `display init failed: the clock is not drawn` and the node on
    the bus, or a hang in `setup()` (the case above).
+
+**Clock_Lights bench, 2026-12-09 (the user):** steps A-C of [`node_backport_bench.md`](node_backport_bench.md#results)
+passed (Phases 1, 3 and 6), but for the long runs, which are under way. `loop()`'s longest turn was 282.7 ms, a full
+redraw.
 
 ### Roundhouse, 2026-12-08
 

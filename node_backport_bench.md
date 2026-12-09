@@ -8,8 +8,18 @@ console lines, which are what a pass looks like here too.
 Steps A-E are for each of the three nodes, in order. A step's sub-bullets name what one node adds to it. The steps
 that wipe the configuration are last (E). NodeTest has its own short list at the end.
 
-**Results:** tick each step and paste the console lines, or tell Claude. They go under the step here, and into the
-plan's status table as "benched <date>".
+**Results:** paste the console lines, or tell Claude. Where each node stands is in the table below, the notes are
+under [Results](#results) at the end, and the plan's status table says "benched <date>" once a phase passes.
+
+| Steps | Clock_Lights | Roundhouse | Turntable |
+|---|---|---|---|
+| A (1): USB upload | passed 2026-12-09 | | |
+| B (2-3): the bus | passed 2026-12-09 | | |
+| C (4-7): the watchdog | passed 2026-12-09 | | |
+| C (8): the long runs | started 2026-12-09 | | |
+| D (9-15): upgrade over LCC | | | |
+| E (16-17): the wipes | | | |
+| F: if easy | | | |
 
 ## Done without the bench
 
@@ -147,3 +157,29 @@ Its README lists these as its CAN test's steps 7 and 8.
 2. [ ] **No cable.** Power it with the LCC cable out. **Expected:** the Serial Monitor answers, and
    `CAN: nothing has left for <n> ms ...` as in step 2.
 3. [ ] **Plug it in.** **Expected:** `CAN: frames leaving again (<n> dropped ...)`, and the node in JMRI.
+
+## Results
+
+### Clock_Lights, 2026-12-09 (the user)
+
+Steps A, B and C passed, except the long runs (step 8), which started after them. The image is the IDE's build of
+`08b6a956`: `built=Dec  9 2026 14:16:13`, 1,149,692 bytes (the same size as `1_good`), CRC-32 `0c487362`. Node
+`05.01.01.01.94.08`.
+1. **USB upload:** `Firmware upgrade through LCC: offered (2040 KB free in LittleFS)`,
+   `Configuration Memory has been previously initialized`, and the watchdog armed once both loops ran. No
+   `bootloader.bin` line, so none was staged. The face as before (`Display ready (pragotron style, 24h)`), and `33.1`
+   in JMRI.
+2. **No cable:** `CAN: nothing has left for 100 ms (no other node on the bus?): frames are dropped until one is taken`.
+3. **Plugged in:** `CAN: frames leaving again (6 dropped while no node took them)`, the same as the pilot.
+4. **`w`:** armed, timeout 3000 ms, the previous reset not the watchdog. Longest turn: `loop()` 1.6 ms,
+   `loop1()` 0.1 ms.
+5. **`W0`:** a reset, and the boot reported `Core 0 (loop(): LCC, CAN and the console) had stopped.`
+6. **`W1`:** a reset, and the boot reported `Core 1 (loop1(): the node's own work) had stopped.` `w` after it:
+   `previous reset: THE WATCHDOG`, Core 1.
+7. **The long jobs:** STYLE through all five faces twice, and the corner from 24 h to 12 h. Longest turn: `loop()`
+   282.7 ms and `loop1()` 37.2 ms, against 3000 ms. That is a full redraw with its save to flash, within the audit's
+   0.1-0.3 s estimate.
+   - The corner back to 24 h is not in the log. The taps after the first were let go within 60 ms, the touch's hold
+     (`TOUCH_DEBOUNCE_MS`), so each printed `Touch scrX=...` with no `HitTest`. That predates the backport, and the
+     redraw is the same either way. The clock was left in 12 h. A touch held a moment sets it back.
+8. **The long runs:** under way.
