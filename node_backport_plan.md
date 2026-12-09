@@ -10,7 +10,7 @@ Phases 1-6 the same day, and NodeTest took Phase 1 (built, not yet benched): see
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
-| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | `c577b4a`, built | `33f4b2a`, built | `7313eaf0`, built | built, not in git (below) |
+| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | `c577b4a`, built | `33f4b2a`, built | `7313eaf0`, built | `e2f5497`, built |
 | 2 Firmware upgrade | `6a9d9dc`, benched 2026-12-08 | `139d065`, built | `a0bb00b`, built | `cdefbaa5`, built | (not taken) |
 | 3 Watchdog | `b29aeef`, benched 2026-12-08 | `274a617`, built | `d283be3`, built | `0dc4cd5e` `4dc610b2`, built | (not taken) |
 | 4 Appended settings | `c18478f` `b5eb3a6`, benched 2026-12-08 | `b9d7fc0`, built | `a814207` `b837256`, built | `78122121`, built | (not taken) |
@@ -527,11 +527,13 @@ instead of writing their defaults (not done).
 
 ### NodeTest, 2026-12-08
 
-**NodeTest is not a git repository** (no `.git`, and no GitHub repo), so nothing was committed. Three files changed: the CAN
-driver's two and the README.
+**NodeTest was not a git repository** (no `.git`, and no GitHub repo). The user had it put under git (2026-12-08):
+`2ff8ec7` is the folder as it stood before the backport, with its `build/` image and `.vscode/` as the other node
+repos keep theirs, and `.claude/settings.local.json` left out (`.git/info/exclude`). `e2f5497` is Phase 1, the
+CAN driver's two files and the README. It has no remote: nothing is pushed.
 
 - **Phase 1:** `src/pico/rpi_pico_can_drivers.cpp` and `.h` were byte for byte PixelLights' before `b3f76bf`, so they
-  are now PixelLights' `b3f76bf` files, unchanged (CRLF, as the folder's other files): the controller reset, the
+  are now PixelLights' `b3f76bf` files, unchanged (CRLF in the folder, as the originals were): the controller reset, the
   `can.begin()` error and the frame dropping, with no FIFO size.
 - **README:** the CAN test gains the empty-bus checks (steps 7 and 8), and the file tree's "`src/` ... do not modify"
   becomes §10's rule, with `src/pico/` as the sketch's own driver code.
