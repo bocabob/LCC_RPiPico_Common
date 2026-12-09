@@ -62,10 +62,32 @@ rather than restate these rules.
 > check §7 now asks for, so neither is a deviation any more.
 >
 > `LCC_RPiPico_PixelLights` piloted Rev 33 (`node_backport_plan.md` here,
-> 2026-12-07/08). It has §7's layout check, §7.1's appended settings, §8.1's
-> watchdog, §10.1's image checks and §10.2's CAN driver. Phases 1-4 passed
-> its bench; Phase 5, the layout check, is a build check and has no bench.
-> Turntable, Roundhouse and Clock_Lights take them from it.
+> 2026-12-07/08), and Turntable, Roundhouse and Clock_Lights took it from
+> PixelLights on 2026-12-08. All four were checked against §7–§7.3 and §10.1
+> on 2026-12-08 (Rev 34), and follow them as written:
+> - §7: `_cdi_data[]` is what `cdi_to_c_array.py` makes of `CDI.xml`,
+>   `cdi_layout.h` regenerates unchanged, and `config_mem_helper.cpp`
+>   `static_assert`s `config_mem_t` against it. The generated `*_ADDR` defines
+>   are gone; Turntable's `Documentation/` files stay as history.
+> - §7.1: `CONFIG_MEM_SIZE` is `(I2C_DEVICESIZE-64)`, with the identity at
+>   +0 and the marker at +12 (Rev 31's first-boot rule). The appended
+>   settings are in, their two defines commented out until a version appends.
+> - §7.2: the gesture runs in `setup()` after the node is created and before
+>   the boot check. Its caveat for Turntable's breakouts stands.
+> - §7.3: `software_version` `33.1` from `StandardVersion.h`,
+>   `hardware_version` from the board, the manufacturer and model from one
+>   macro each, and `CDI.xml` mirrors all four.
+> - §10.1: all four guards. PixelLights' `node_firmware.*` holds the first,
+>   the second and the fourth, and each `sketch.yaml` is for arduino-cli,
+>   with no profiles. The image's marker names the board, and on Turntable
+>   the breakout (`node-v3.0-parallel-tmc2209` or `node-v3.0-spi-tmc2209`).
+>
+> They also have §8.1's watchdog (3 s) and §10.2's CAN driver; Turntable and
+> Roundhouse keep their TX FIFO of 10. On PixelLights the upgrade's checks,
+> the watchdog, the appended settings and the CAN driver passed the bench
+> (2026-12-08). Turntable, Roundhouse and Clock_Lights are built, not yet
+> benched. `LCC_RPiPico_NodeTest`, the board-test sketch, took §10.2's driver
+> only.
 
 ---
 
@@ -1198,10 +1220,13 @@ filesystem. Two guards make sure a node never offers an upgrade it cannot finish
    `firmware_identity.*`.
 
 **Adoption:** `LCC_RPiPico_CommandStation` has all three (2026-10-13: a "4MB (no FS)" build
-stops at the `#error`, and a firmware upload over WiFi passed on the bench with the guards in). The other
-nodes add them when next worked on; each node's own repo says whether it offers firmware upgrade.
-The fourth (Rev 33): the CommandStation and the Booster have it, and PixelLights since 2026-12-07.
-Turntable, Roundhouse and Clock_Lights take `node_firmware.*` from PixelLights.
+stops at the `#error`, and a firmware upload over WiFi passed on the bench with the guards in).
+Turntable, Roundhouse, Clock_Lights and PixelLights have them too: their `sketch.yaml` since 2026-11-05,
+and the first two since Rev 33's backport, in PixelLights' `node_firmware.*` (2026-12-07/08). Each
+node's own repo says whether it offers firmware upgrade.
+The fourth (Rev 33): the CommandStation and the Booster have it, PixelLights since 2026-12-07
+(benched 2026-12-08), and Turntable, Roundhouse and Clock_Lights since 2026-12-08 (built, not yet
+benched).
 
 ### 10.2 CAN Driver
 
@@ -1350,3 +1375,4 @@ Each row bumps `LCC_NODE_STANDARD_REVISION` in `StandardVersion.h` by one — se
 | 31 | 2026-11-25 | §7.1: the `EEPROM_VERSION` marker check is backported to Turntable, Roundhouse, Clock_Lights and PixelLights (compiled, not run on their hardware), with one rule for chips that already hold a configuration: no marker at all (0xFF) means firmware from before the marker, so the configuration is kept, taken as the firmware's version, and marked. The update that brings the marker therefore does not wipe a deployed node; if it also changes the layout, `'i'` once. The Booster takes the same rule; the CommandStation keeps its own (any other marker rewrites the defaults). The "Current node projects" note: the Booster checked against §7–§7.3 (followed, with the CommandStation's `Documentation/` deviation; its firmware upgrade over LCC, ported from the CommandStation's the same day, follows §10.1). `StandardVersion.h` is now 31: Rev 30 had not bumped it. Nodes pick up `"31.<patch>"` at their next release, per §7.3. |
 | 32 | 2026-11-26 | §11: the console's configuration wipes are whole words, `erase` (was `r`, to `0xFF`) and `clear` (was `c`, to `0x00`), each confirmed with `Y` within 15 s (any other key cancels) and each followed by a reboot. From the user, after an `r` typed for `t` wiped the Booster's settings in its C6 set-up on the layout (its `int_v1_bringup.md`). Two faults came to light with it, and both are fixed. CDI reads and writes go through the RAM copy, which the wipe left stale, so a JMRI write afterwards landed alone in a wiped EEPROM; the reboot fixes that. The 32 KB wipe also overran the Booster's 3 s hardware watchdog; a node with one now feeds it through the wipe. Done in the Booster (its image H), Turntable, Roundhouse, Clock_Lights and PixelLights (compiled; none of the four has a hardware watchdog). §7.1 and §7.2's mentions of `r`/`c` now name the words. `StandardVersion.h` is 32. Nodes pick up `"32.<patch>"` at their next release, per §7.3. |
 | 33 | 2026-12-08 | The CommandStation's and the Booster's general node work becomes the standard, piloted on `LCC_RPiPico_PixelLights` (`node_backport_plan.md` here). §7: `CDI.xml` is the one source of the layout. `cdi_to_c_array.py --layout` writes `cdi_layout.h`, and `config_mem_t` is `static_assert`ed against it. This replaces the three `Documentation/` artifacts (the user, 2026-12-08), which only Turntable had. §7.1: a version that only appends settings keeps the configuration (`EEPROM_VERSION_APPENDED_FROM`, `EEPROM_APPENDED_ADDR`), and only the appended bytes get defaults. New §8.1: the hardware watchdog over both loops, 3 s, fed by long jobs. §10.1 (4): an image is flashed only when its identity marker names this product, board and chip; writes are placed by address; only a `.bin`; 30 s ends a stopped session; "ready" is retried from `loop()`. New §10.2: the CAN driver resets the controller before `can.begin()` and drops frames when no node acknowledges them. §11: `f`, `w`, `W0`/`W1`. On PixelLights, Phases 1-4 passed the bench on 2026-12-08, and the layout check stops a build with a moved field. Turntable, Roundhouse and Clock_Lights take them next. `StandardVersion.h` is 33. Nodes pick up `"33.<patch>"` at their next release, per §7.3. |
+| 34 | 2026-12-08 | The "Current node projects" note: Turntable, Roundhouse and Clock_Lights took Rev 33 from PixelLights (`node_backport_plan.md` here), and all four were checked against §7–§7.3 and §10.1. Each follows them as written: `_cdi_data[]` and `cdi_layout.h` are what `cdi_to_c_array.py` makes of `CDI.xml`, `config_mem_t` is `static_assert`ed against it, §7.1's registry and appended settings, §7.2's gesture where §7.2 puts it, §7.3's SNIP fields at `33.1` with `CDI.xml` mirroring them, and §10.1's four guards (Turntable's marker names its breakout). §10.1's adoption says the same. PixelLights is benched; the other three are built, not yet benched. `LCC_RPiPico_NodeTest` took §10.2's driver. `StandardVersion.h` is 34. Nodes pick up `"34.<patch>"` at their next release, per §7.3. |

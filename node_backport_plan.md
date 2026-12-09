@@ -6,7 +6,7 @@ so Phase 6 (Rev 33) can be written, and the phases can go to the other nodes. Re
 the pilot took it the same day (33.1 and its docs): the pilot is done. Clock_Lights, Roundhouse and Turntable took
 Phases 1-6 the same day, and NodeTest took Phase 1 (built, not yet benched): see
 [Clock_Lights](#clock_lights-2026-12-08), [Roundhouse](#roundhouse-2026-12-08), [Turntable](#turntable-2026-12-08) and
-[NodeTest](#nodetest-2026-12-08) under Rollout. Left: the benches, and Phase 6's item 4.**
+[NodeTest](#nodetest-2026-12-08) under Rollout. Phase 6's item 4 is Rev 34. Left: the benches.**
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
@@ -384,6 +384,27 @@ generator that wrote them may have the fault.
   the Rev that follows the rollout, so the Standard's version moves once, not per node.
 - Not benched: nothing here changes behaviour but the version string. The next image loaded on the bench shows
   `33.1` in JMRI's node info.
+
+**Item 4, 2026-12-08: Rev 34.** After the rollout, the four nodes were checked against §7–§7.3 and §10.1, by a script
+over the repos (Turntable's with your uncommitted `BoardSettings.h` and `NodeConfig.h`, which touch none of it):
+- §7: `_cdi_data[]` row for row what `cdi_to_c_array.py` makes of `CDI.xml`; `cdi_layout.h` regenerates the same;
+  `config_mem_helper.cpp` includes it and `static_assert`s against it; `#pragma pack(push, 1)`; only
+  `CONFIG_START_ADDR` left of the `*_ADDR` defines.
+- §7.1: `CONFIG_MEM_SIZE (I2C_DEVICESIZE-64)`, the identity at +0 and the marker at +12, the marker read at boot,
+  `ConfigMemHelper_write_defaults_from()`, and both appended-settings defines commented out.
+- §7.2: `_check_factory_reset_gesture()` after `OpenLcbConfig_create_node()` and before
+  `_check_for_nvm_initialization()`.
+- §7.3: `CDI.xml`'s identification is `Gamble`, the node's model, `3.0` and `33.1`, and the `.snip` fields are the
+  macros that give the same.
+- §10.1: the Flash Size `#error`, `NodeFirmware_node_parameters()` at the node's creation, `node_firmware.cpp`
+  identical to PixelLights' (`node_firmware.h` differs only in its example marker), and a `sketch.yaml` with the full
+  `default_fqbn` and no `profiles:`.
+- Also: `node_watchdog.*` identical to PixelLights', `NODE_WATCHDOG_TIMEOUT_MS 3000`, and the CAN driver's reset,
+  `can.begin()` error and frame dropping in all four.
+
+Nothing failed, so nothing in the nodes changed. Rev 34 (Common) rewrites the "Current node projects" note's
+PixelLights paragraph for all four, brings §10.1's adoption up to date, adds §13's row and makes `StandardVersion.h`
+34. The nodes stay at `33.1` until their next release, per §7.3.
 
 ## Rollout and records
 
