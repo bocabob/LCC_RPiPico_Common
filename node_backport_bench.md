@@ -1,0 +1,149 @@
+# Node backport: bench checklist
+
+**Written 2026-12-09.** One list for every bench check the backport still needs ([`node_backport_plan.md`](node_backport_plan.md)),
+gathered from its per-phase and per-node lists. Clock_Lights, Roundhouse and Turntable took Phases 1-6 on 2026-12-08
+(built, not benched); NodeTest took Phase 1. PixelLights, the pilot, passed its bench on 2026-12-08: the plan has its
+console lines, which are what a pass looks like here too.
+
+Steps A-E are for each of the three nodes, in order. A step's sub-bullets name what one node adds to it. The steps
+that wipe the configuration are last (E). NodeTest has its own short list at the end.
+
+**Results:** tick each step and paste the console lines, or tell Claude. They go under the step here, and into the
+plan's status table as "benched <date>".
+
+## Done without the bench
+
+- **The Flash Size guard** (Phase 2): a build with "4MB (no FS)" must stop at the `#error`. **Done
+  2026-12-09** for Clock_Lights, Roundhouse and Turntable (arduino-cli, `flash=4194304_0`): each stopped there, with
+  that one error.
+- **Turntable's two breakouts** both build, and each image's marker names its breakout (2026-12-08).
+- **Phase 4** (appended settings) was benched on the pilot only, with a throwaway build, by the plan. **Phase 5** is a
+  build check: every build since has passed it.
+
+## The images
+
+On the Desktop, in `node_bench\`, one folder per node. Load them with JMRI's Download Firmware (step D).
+
+| File | What | Bytes | CRC-32 | `built=` |
+|---|---|---|---|---|
+| `clock_lights\1_good_Clock_Lights_08b6a956.bin` | Clock_Lights' backport | 1,149,692 | `896219ed` | Dec 8 2026 16:09:56 |
+| `clock_lights\2_other_product_PixelLights.bin` | another node's image | 178,932 | `7f0c9763` | |
+| `clock_lights\3_uf2_Clock_Lights.uf2` | the backport as a `.uf2` | 2,299,904 | | |
+| `roundhouse\1_good_Roundhouse_b837256.bin` | Roundhouse's backport, with the door fix | 174,852 | `a672a2e1` | Dec 8 2026 17:32:38 |
+| `roundhouse\2_other_product_PixelLights.bin` | another node's image | 178,932 | `7f0c9763` | |
+| `roundhouse\3_uf2_Roundhouse.uf2` | the backport as a `.uf2` | 350,720 | | |
+| `turntable\1_good_Turntable_parallel_a361451.bin` | Turntable's backport, parallel breakout | 276,596 | `b9e431e4` | Dec 8 2026 19:53:20 |
+| `turntable\2_other_product_PixelLights.bin` | another node's image | 178,932 | `7f0c9763` | |
+| `turntable\3_uf2_Turntable_parallel.uf2` | the backport as a `.uf2` | 553,984 | | |
+| `turntable\4_other_breakout_Turntable_spi_a361451.bin` | the SPI breakout's build | 306,676 | `07619991` | Dec 8 2026 20:01:02 |
+
+Turntable's two were built from the repo as it stands, with your uncommitted stepper settings (`BoardSettings.h`). If
+the bench's Turntable has the SPI breakout, `4_` is its good image and `1_` the other breakout's.
+
+The node reports a `.bin`'s CRC-32 when it receives it, and the same CRC for the image once it runs.
+
+## A. Load it over USB (Phases 1 and 6)
+
+1. [ ] **Upload from the IDE without a power cycle.** The node powered and on the bus, running its old firmware.
+   Tools > Flash Size must be "4MB (Sketch: 2MB, FS: 2MB)". **Expected** at boot:
+   - `Firmware: LCCFW1|Gamble|<model>|board=...|sw=33.1|built=<now>`, then `this image: <n> bytes, CRC-32 <crc>`.
+     This is the IDE's build, so its CRC is not `1_good`'s.
+   - Perhaps once: `Firmware: removed the old handler's staged image (bootloader.bin)`.
+   - `Firmware upgrade through LCC: offered (<n> KB free in LittleFS)`.
+   - `Configuration Memory has been previously initialized`, and the node ID it had.
+   - `Watchdog armed: both loops are running; the board resets if either stays away for 3000 ms ('w' shows its state)`.
+   - No `*** CAN: ... did not start` line, and the node is back in JMRI without a power cycle (the controller reset).
+   - JMRI's node information shows software version `33.1`.
+   - **Clock_Lights:** the clock face and 12/24 h are the ones chosen before.
+   - **Roundhouse:** the doors stay as they were.
+   - **Turntable:** it homes as at any boot.
+
+## B. The bus (Phase 1)
+
+2. [ ] **No cable.** Power the node with the LCC cable out. **Expected:** the console answers (`h`), and reports
+   `CAN: nothing has left for <n> ms (no other node on the bus?): frames are dropped until one is taken`
+   (`<n>` about 100, up to 1000).
+3. [ ] **Plug it in.** **Expected:** `CAN: frames leaving again (<n> dropped while no node took them)`, and the node
+   in JMRI.
+   - **Roundhouse:** it keeps its TX FIFO of 10. Then Open All and Close All from JMRI: every door moves (nothing
+     lost on a bus with nodes on it).
+
+## C. The watchdog (Phase 3)
+
+4. [ ] **`w`.** **Expected:** armed, timeout 3000 ms, and the previous reset `not the watchdog`.
+5. [ ] **`W0`.** **Expected:** `loop() (Core 0) stops NOW, on purpose`, a reset about 3 s later, and at boot
+   `*** THE PREVIOUS RESET WAS THE WATCHDOG` with `Core 0 (loop(): LCC, CAN and the console) had stopped.` The node
+   back on the bus.
+6. [ ] **`W1`.** The same, with `Core 1 (loop1(): the node's own work) had stopped.`
+   - **Turntable:** send `W1` during a move. The bridge stops where it is, and the boot homes it. Note whether the
+     TMC2209 stays disabled through the reset (the motor free, or holding): the plan's Decision 3 asks.
+7. [ ] **The node's own long jobs, then `w`.** **Expected:** no reset, and the longest turn of each loop well under
+   3000 ms. Note both numbers.
+   - **Clock_Lights:** STYLE through all five faces, and the 12/24 h corner both ways.
+   - **Roundhouse:** Open All and Close All with every door configured. Then `w` again after the save, about 3 s
+     after the last door moved.
+   - **Turntable:** each page (home, buttons, diagnostic), a half turn, a re-home, and the reference positions if
+     you want them found again.
+8. [ ] **Two long runs:** an hour on the bus, then an hour with no cable, and `w` after each. **Expected:** no
+   reset.
+
+## D. Firmware upgrade through LCC (Phase 2)
+
+Each image goes in through JMRI's Download Firmware.
+
+9. [ ] **`1_good`, an upgrade.** **Expected:** `Firmware upgrade from JMRI: started`, then `received <n> bytes in order,
+   CRC-32 <crc>` with the table's CRC, `Firmware upgrade: rebooting in 2 seconds...`. The boot shows that `built=` and
+   CRC, the configuration and node ID kept, and no watchdog report.
+   - **Clock_Lights:** time it (1.12 MB). The clock and the lights keep running through it. After it, the face and
+     12/24 h are the ones chosen.
+   - **Roundhouse:** the doors and the lights answer their events through it.
+   - **Turntable**, during the upload:
+     - at its start, `Firmware upgrade: the turntable takes no new command until it ends (a move under way finishes)`;
+     - a touch prints `Firmware upgrade under way: the touch is not acted on`;
+     - an LCC track command prints `Firmware upgrade under way: consumer event <n> not acted on`;
+     - a move started just before the upload finishes;
+     - a track's occupancy still changes the display.
+10. [ ] **`1_good` again.** **Expected:** the same CRC both sides, and a reboot.
+11. [ ] **`2_other_product_PixelLights`.** **Expected:** `Firmware upgrade: NOT applied -- the image is for another
+    product (another node's image)`, both identities printed, `Firmware upgrade: not rebooting; the node carries on`.
+    - **Turntable:** then `Firmware upgrade: ended without one; the turntable takes commands again`. A touch and a
+      track command work again.
+12. [ ] **`3_uf2`.** **Expected:** `NOT applied -- the file is a .uf2 file (for the Pico's USB drive): send the .bin`,
+    and no reboot.
+13. [ ] **Turntable only: `4_other_breakout`.** **Expected:** `NOT applied -- the image is for another board`, with
+    both markers (`board=node-v3.0-spi-tmc2209` and `board=node-v3.0-parallel-tmc2209`), and no reboot.
+14. [ ] **Abandoned.** Start `1_good` and pull the LCC cable part way. JMRI's Abort did nothing on the Booster.
+    **Expected**, 30 s after the last block: `Firmware upgrade: nothing for 30 s -- abandoned; the node carries on`.
+    Plug the cable back in.
+    - **Turntable:** the hold is released, as in step 11.
+15. [ ] **`f`.** **Expected:** the identity and CRC of the image running (`1_good`'s), and `sessions since boot <n>,
+    images refused <n>` matching steps 11-14.
+
+## E. The steps that wipe the configuration (last)
+
+`i` writes the defaults over the node's settings, and `erase` wipes them. Note the settings you would have to put
+back, or take a backup in JMRI, first.
+
+16. [ ] **Roundhouse only: the door states** (`b837256`).
+    1. With some doors open, `i`, then reboot. **Expected:** every door closes.
+    2. Open some doors, then `erase` and `Y`. **Expected:** after its reboot, every door closes.
+    3. Open a door, wait 3 s for the save, and reboot. **Expected:** it stays open.
+17. [ ] **`i`, then `erase` and `Y`.** **Expected:** each runs to the end with no watchdog reset (over 10 s on
+    Roundhouse and Turntable). After `erase`, the boot writes the defaults. On Roundhouse, step 16 already did this.
+
+## F. If easy
+
+- **Clock_Lights:** boot with the display unplugged. **Expected:** `LT7381/RA8876 display init failed: the clock is
+  not drawn until the next boot`, and the node on the bus. A hang in `setup()` is the known case the plan describes
+  (before the watchdog is armed).
+- **Turntable:** the other breakout too, if it is on hand: switch `NodeConfig.h` and run A-D with its images.
+
+## NodeTest (Phase 1 only)
+
+Its README lists these as its CAN test's steps 7 and 8.
+
+1. [ ] **Upload from the IDE without a power cycle**, on the bus. **Expected:** no `*** CAN: the MCP2518 did not
+   start` line, and the node back in JMRI.
+2. [ ] **No cable.** Power it with the LCC cable out. **Expected:** the Serial Monitor answers, and
+   `CAN: nothing has left for <n> ms ...` as in step 2.
+3. [ ] **Plug it in.** **Expected:** `CAN: frames leaving again (<n> dropped ...)`, and the node in JMRI.

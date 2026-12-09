@@ -6,7 +6,8 @@ so Phase 6 (Rev 33) can be written, and the phases can go to the other nodes. Re
 the pilot took it the same day (33.1 and its docs): the pilot is done. Clock_Lights, Roundhouse and Turntable took
 Phases 1-6 the same day, and NodeTest took Phase 1 (built, not yet benched): see
 [Clock_Lights](#clock_lights-2026-12-08), [Roundhouse](#roundhouse-2026-12-08), [Turntable](#turntable-2026-12-08) and
-[NodeTest](#nodetest-2026-12-08) under Rollout. Phase 6's item 4 is Rev 34. Left: the benches.**
+[NodeTest](#nodetest-2026-12-08) under Rollout. Phase 6's item 4 is Rev 34. Left: the benches, gathered into one
+checklist in [`node_backport_bench.md`](node_backport_bench.md) (2026-12-09).**
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
@@ -190,7 +191,8 @@ now runs the arduino-cli build of `6a9d9dc`, not the IDE's.
 
 Then:
 - console `f` reports the image's identity and CRC;
-- a build with Flash Size "no FS" stops.
+- a build with Flash Size "no FS" stops. **Done 2026-12-09** for Clock_Lights, Roundhouse and Turntable (arduino-cli,
+  `flash=4194304_0`, Turntable's parallel breakout): each stopped at the Flash Size `#error`, its one error.
 
 ## Phase 3: Hardware watchdog (the four nodes)
 
@@ -411,6 +413,9 @@ PixelLights paragraph for all four, brings §10.1's adoption up to date, adds §
 - Each phase goes onto the pilot, is benched, then goes to the other three. Commit per phase per repo; build every
   node after each change.
 - Bench results go here, under each phase, with the date and the image's CRC (console `f`, once Phase 2 is in).
+- The benches still to do (Clock_Lights, Roundhouse, Turntable, NodeTest) are one checklist in
+  [`node_backport_bench.md`](node_backport_bench.md), with the images in `node_bench\` on the Desktop. The lists
+  below are where its steps came from.
 - Turntable builds with either breakout (`NodeConfig.h`). Build both before committing.
 
 ### Clock_Lights, 2026-12-08
@@ -540,8 +545,8 @@ instead of writing their defaults (not done).
 1. The other breakout's `.bin` is refused (`for another board`), with both markers printed.
 2. During an upload: a touch and an LCC track command each print `not acted on`; a move started just before it
    finishes; a track's occupancy still changes the display. After a refused image, both work again.
-3. In `w`'s longest turn of each loop: each page (home, buttons, diagnostic, settings), a half turn, homing and
-   calibration.
+3. In `w`'s longest turn of each loop: each page (home, buttons, diagnostic; the settings page is commented out),
+   a half turn, homing and calibration.
 4. `W1` during a move: the bridge stops and the boot homes it. Whether the TMC2209 stays disabled through the reset
    (the motor free, or holding): Decision 3's hardware question.
 5. Both breakouts, if both are on hand.
