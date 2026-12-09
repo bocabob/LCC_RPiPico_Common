@@ -4,17 +4,18 @@
 Phase 3's and Phase 4's on the same day. Phase 5 is in and built (it has no bench). The pilot has passed Phases 1-4,
 so Phase 6 (Rev 33) can be written, and the phases can go to the other nodes. Rev 33 was written on 2026-12-08, and
 the pilot took it the same day (33.1 and its docs): the pilot is done. Clock_Lights, Roundhouse and Turntable took
-Phases 1-6 the same day (built, not yet benched): see [Clock_Lights](#clock_lights-2026-12-08),
-[Roundhouse](#roundhouse-2026-12-08) and [Turntable](#turntable-2026-12-08) under Rollout.**
+Phases 1-6 the same day, and NodeTest took Phase 1 (built, not yet benched): see
+[Clock_Lights](#clock_lights-2026-12-08), [Roundhouse](#roundhouse-2026-12-08), [Turntable](#turntable-2026-12-08) and
+[NodeTest](#nodetest-2026-12-08) under Rollout. Left: the benches, and Phase 6's item 4.**
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
-| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | `c577b4a`, built | `33f4b2a`, built | `7313eaf0`, built | - |
+| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | `c577b4a`, built | `33f4b2a`, built | `7313eaf0`, built | built, not in git (below) |
 | 2 Firmware upgrade | `6a9d9dc`, benched 2026-12-08 | `139d065`, built | `a0bb00b`, built | `cdefbaa5`, built | (not taken) |
 | 3 Watchdog | `b29aeef`, benched 2026-12-08 | `274a617`, built | `d283be3`, built | `0dc4cd5e` `4dc610b2`, built | (not taken) |
 | 4 Appended settings | `c18478f` `b5eb3a6`, benched 2026-12-08 | `b9d7fc0`, built | `a814207` `b837256`, built | `78122121`, built | (not taken) |
 | 5 Layout checks | `a49b0e5` (tool: Common), built; no bench | `6a4c511`, built | `fe5f2a7`, built | `d7cba6d4`, built | (not taken) |
-| 6 Standard and docs | Rev 33 written 2026-12-08 (Common); `cb0efd0`: 33.1 and the docs, built | `a361451`, built | `c5e0d44`, built | `08b6a956`, built | - |
+| 6 Standard and docs | Rev 33 written 2026-12-08 (Common); `cb0efd0`: 33.1 and the docs, built | `a361451`, built | `c5e0d44`, built | `08b6a956`, built | (not taken) |
 
 This brings the CommandStation's and the Booster's general node work into the node repos. All six candidates were
 chosen (the user, 2026-12-07). The nodes are Turntable, Roundhouse, Clock_Lights and PixelLights. NodeTest, the
@@ -523,6 +524,23 @@ instead of writing their defaults (not done).
 4. `W1` during a move: the bridge stops and the boot homes it. Whether the TMC2209 stays disabled through the reset
    (the motor free, or holding): Decision 3's hardware question.
 5. Both breakouts, if both are on hand.
+
+### NodeTest, 2026-12-08
+
+**NodeTest is not a git repository** (no `.git`, and no GitHub repo), so nothing was committed. Three files changed: the CAN
+driver's two and the README.
+
+- **Phase 1:** `src/pico/rpi_pico_can_drivers.cpp` and `.h` were byte for byte PixelLights' before `b3f76bf`, so they
+  are now PixelLights' `b3f76bf` files, unchanged (CRLF, as the folder's other files): the controller reset, the
+  `can.begin()` error and the frame dropping, with no FIFO size.
+- **README:** the CAN test gains the empty-bus checks (steps 7 and 8), and the file tree's "`src/` ... do not modify"
+  becomes §10's rule, with `src/pico/` as the sketch's own driver code.
+- **Phase 6 not taken:** NodeTest has no `StandardVersion.h`; its SNIP version and `CDI.xml` stay at 2.1.
+- Built with arduino-cli (a scratch copy with the one-line `sketch.yaml`, since its profile hides the libraries):
+  0 warnings, 0 errors, 141,624 bytes (141,088 before).
+
+**Bench, NodeTest** (the user's): Phase 1's three checks, per node, above. NodeTest's README now lists them as its CAN
+test's steps 7 and 8.
 
 ## Not in this plan
 
