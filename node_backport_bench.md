@@ -194,5 +194,6 @@ Steps A-D passed. A-C, the long runs included, ran on the IDE's build of `08b6a9
      no cable, counted from its boot), so its count passes 4,294,967,295 and starts again at 0 a little over an hour
      after a boot. The watchdog only looks for a change, so the wrap does no harm. A `w` after a longer run can show
      a smaller count than an earlier one.
-9. **D, the upgrade over LCC (steps 9-15):** passed (the user's report; no console lines kept here). The upload's
-   time for step 9 was not recorded.
+9. **D, the upgrade over LCC (steps 9-15):** passed (the user's report; no console lines kept here). Step 9's upload
+   took 20 min: 1,149,692 bytes, about 960 bytes a second. At that rate Roundhouse's `1_good` (174,852 bytes) takes
+   about 3 min and Turntable's (276,596 bytes) about 5.

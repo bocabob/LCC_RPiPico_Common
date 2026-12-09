@@ -456,7 +456,7 @@ Every build: 0 warnings, 0 errors. Phase 6's is 1,124,448 bytes, with `sw=33.1` 
 
 **Clock_Lights bench, 2026-12-09 (the user):** steps A-D of [`node_backport_bench.md`](node_backport_bench.md#results)
 passed (Phases 1, 2, 3 and 6), the two long runs included. `loop()`'s longest turn was 282.7 ms, a full redraw; in an
-hour on the bus, 40.5 ms. The upload's time (item 2 above) was not recorded. Left: E (the wipes) and F.
+hour on the bus, 40.5 ms. The 1.12 MB upload (item 2 above) took 20 min, about 960 bytes a second. Left: E (the wipes) and F.
 
 ### Roundhouse, 2026-12-08
 
