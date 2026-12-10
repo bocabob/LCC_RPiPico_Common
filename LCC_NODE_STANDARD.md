@@ -83,11 +83,15 @@ rather than restate these rules.
 >   the breakout (`node-v3.0-parallel-tmc2209` or `node-v3.0-spi-tmc2209`).
 >
 > They also have §8.1's watchdog (3 s) and §10.2's CAN driver; Turntable and
-> Roundhouse keep their TX FIFO of 10. On PixelLights the upgrade's checks,
-> the watchdog, the appended settings and the CAN driver passed the bench
-> (2026-12-08). Turntable, Roundhouse and Clock_Lights are built, not yet
-> benched. `LCC_RPiPico_NodeTest`, the board-test sketch, took §10.2's driver
-> only.
+> Roundhouse keep their TX FIFO of 10. All four passed the bench (Rev 35):
+> PixelLights on 2026-12-08 (the upgrade's checks, the watchdog, the appended
+> settings and the CAN driver), Clock_Lights on 2026-12-09, and Roundhouse and
+> Turntable on 2026-12-10 (the upgrade over LCC with its refusals, the
+> watchdog with its long runs and the wipes, and the CAN driver; Turntable on
+> its SPI breakout). The appended settings were benched on the pilot only, as
+> planned. On Turntable a watchdog reset during a move leaves the bridge free
+> until the boot homes it. `LCC_RPiPico_NodeTest`, the board-test sketch, took
+> §10.2's driver only, and passed its bench on 2026-12-10.
 
 ---
 
@@ -1225,8 +1229,9 @@ Turntable, Roundhouse, Clock_Lights and PixelLights have them too: their `sketch
 and the first two since Rev 33's backport, in PixelLights' `node_firmware.*` (2026-12-07/08). Each
 node's own repo says whether it offers firmware upgrade.
 The fourth (Rev 33): the CommandStation and the Booster have it, PixelLights since 2026-12-07
-(benched 2026-12-08), and Turntable, Roundhouse and Clock_Lights since 2026-12-08 (built, not yet
-benched).
+(benched 2026-12-08), and Turntable, Roundhouse and Clock_Lights since 2026-12-08 (benched 2026-12-09
+and 2026-12-10: each loaded its own image and refused another product's and a `.uf2`, and Turntable
+refused its other breakout's).
 
 ### 10.2 CAN Driver
 
@@ -1376,3 +1381,4 @@ Each row bumps `LCC_NODE_STANDARD_REVISION` in `StandardVersion.h` by one — se
 | 32 | 2026-11-26 | §11: the console's configuration wipes are whole words, `erase` (was `r`, to `0xFF`) and `clear` (was `c`, to `0x00`), each confirmed with `Y` within 15 s (any other key cancels) and each followed by a reboot. From the user, after an `r` typed for `t` wiped the Booster's settings in its C6 set-up on the layout (its `int_v1_bringup.md`). Two faults came to light with it, and both are fixed. CDI reads and writes go through the RAM copy, which the wipe left stale, so a JMRI write afterwards landed alone in a wiped EEPROM; the reboot fixes that. The 32 KB wipe also overran the Booster's 3 s hardware watchdog; a node with one now feeds it through the wipe. Done in the Booster (its image H), Turntable, Roundhouse, Clock_Lights and PixelLights (compiled; none of the four has a hardware watchdog). §7.1 and §7.2's mentions of `r`/`c` now name the words. `StandardVersion.h` is 32. Nodes pick up `"32.<patch>"` at their next release, per §7.3. |
 | 33 | 2026-12-08 | The CommandStation's and the Booster's general node work becomes the standard, piloted on `LCC_RPiPico_PixelLights` (`node_backport_plan.md` here). §7: `CDI.xml` is the one source of the layout. `cdi_to_c_array.py --layout` writes `cdi_layout.h`, and `config_mem_t` is `static_assert`ed against it. This replaces the three `Documentation/` artifacts (the user, 2026-12-08), which only Turntable had. §7.1: a version that only appends settings keeps the configuration (`EEPROM_VERSION_APPENDED_FROM`, `EEPROM_APPENDED_ADDR`), and only the appended bytes get defaults. New §8.1: the hardware watchdog over both loops, 3 s, fed by long jobs. §10.1 (4): an image is flashed only when its identity marker names this product, board and chip; writes are placed by address; only a `.bin`; 30 s ends a stopped session; "ready" is retried from `loop()`. New §10.2: the CAN driver resets the controller before `can.begin()` and drops frames when no node acknowledges them. §11: `f`, `w`, `W0`/`W1`. On PixelLights, Phases 1-4 passed the bench on 2026-12-08, and the layout check stops a build with a moved field. Turntable, Roundhouse and Clock_Lights take them next. `StandardVersion.h` is 33. Nodes pick up `"33.<patch>"` at their next release, per §7.3. |
 | 34 | 2026-12-08 | The "Current node projects" note: Turntable, Roundhouse and Clock_Lights took Rev 33 from PixelLights (`node_backport_plan.md` here), and all four were checked against §7–§7.3 and §10.1. Each follows them as written: `_cdi_data[]` and `cdi_layout.h` are what `cdi_to_c_array.py` makes of `CDI.xml`, `config_mem_t` is `static_assert`ed against it, §7.1's registry and appended settings, §7.2's gesture where §7.2 puts it, §7.3's SNIP fields at `33.1` with `CDI.xml` mirroring them, and §10.1's four guards (Turntable's marker names its breakout). §10.1's adoption says the same. PixelLights is benched; the other three are built, not yet benched. `LCC_RPiPico_NodeTest` took §10.2's driver. `StandardVersion.h` is 34. Nodes pick up `"34.<patch>"` at their next release, per §7.3. |
+| 35 | 2026-12-10 | The "Current node projects" note and §10.1's adoption: Turntable, Roundhouse and Clock_Lights passed the backport's bench (`node_backport_bench.md` here) on 2026-12-09 and 2026-12-10, as PixelLights did on 2026-12-08: the firmware upgrade over LCC with its refusals (another product's image, a `.uf2`, Turntable's other breakout, an abandoned upload), the watchdog (`W0`/`W1`, an hour on the bus and one with no cable, the wipes) and the CAN driver. On Turntable a watchdog reset during a move leaves the bridge free until the boot homes it (the backport's Decision 3). `LCC_RPiPico_NodeTest` passed its bench of §10.2's driver. Documentation only, no rule changed. `StandardVersion.h` is 35. Nodes pick up `"35.<patch>"` at their next release, per §7.3. |

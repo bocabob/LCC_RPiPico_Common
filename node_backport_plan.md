@@ -9,7 +9,7 @@ Phases 1-6 the same day, and NodeTest took Phase 1 (built, not yet benched): see
 [NodeTest](#nodetest-2026-12-08) under Rollout. Phase 6's item 4 is Rev 34. Left: the benches, gathered into one
 checklist in [`node_backport_bench.md`](node_backport_bench.md) (2026-12-09). Clock_Lights passed all of it on
 2026-12-09, and Roundhouse, Turntable and NodeTest on 2026-12-10 (Turntable's F, the other breakout, not reported):
-every node's bench is done.**
+every node's bench is done. Rev 35 (2026-12-10) puts that in the standard.**
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
