@@ -42,19 +42,20 @@ On the Desktop, in `node_bench\`, one folder per node. Load them with JMRI's Dow
 | `roundhouse\1_good_Roundhouse_b837256.bin` | Roundhouse's backport, with the door fix | 174,852 | `a672a2e1` | Dec 8 2026 17:32:38 |
 | `roundhouse\2_other_product_PixelLights.bin` | another node's image | 178,932 | `7f0c9763` | |
 | `roundhouse\3_uf2_Roundhouse.uf2` | the backport as a `.uf2` | 350,720 | | |
-| `turntable\1_good_Turntable_spi_a361451.bin` | Turntable's backport, SPI breakout | 306,588 | `4c363584` | Dec 10 2026 09:37:04 |
+| `turntable\1_good_Turntable_spi_a361451.bin` | Turntable's backport, SPI breakout | 306,588 | `96c695a1` | Dec 10 2026 10:08:49 |
 | `turntable\2_other_product_PixelLights.bin` | another node's image | 178,932 | `7f0c9763` | |
 | `turntable\3_uf2_Turntable_spi.uf2` | the backport as a `.uf2` | 613,888 | | |
-| `turntable\4_other_breakout_Turntable_parallel_a361451.bin` | the parallel breakout's build | 276,628 | `ff044d7b` | Dec 10 2026 09:44:36 |
+| `turntable\4_other_breakout_Turntable_parallel_a361451.bin` | the parallel breakout's build | 276,628 | `6230c949` | Dec 10 2026 10:14:12 |
 
-Turntable's were built again on 2026-12-10 from the repo as it stands: the SPI breakout (`NodeConfig.h`) and your
-uncommitted `DRIVER_BOARD_STEPPING 8`, with `STEPPER_GEARING_FACTOR 1` (`BoardSettings.h`). A gearing of 1 is right
-for the bench: its stepper motor is not geared (the user, 2026-12-10); the layout's is 15. **Not yet right for the
-bench:** they have `FULLSTEPS 400`, the repo's value, and the bench motor needs 200, so every move goes half way. Don't
-load them: they are to be built again once `BoardSettings.h` has `FULLSTEPS 200`. The bench is the SPI breakout and
-the layout the parallel one (the user, 2026-12-10). The first set, built on
-2026-12-08 with the parallel breakout and a gearing of 15, is in `turntable\old_2026-12-08\`: don't load it. If the
-breakout or the stepper settings change again before step D, the images must be built again.
+Turntable's were built on 2026-12-10 from the repo as it stands, set for the bench: the SPI breakout
+(`NodeConfig.h`), and in `BoardSettings.h` `FULLSTEPS 200`, `STEPPER_GEARING_FACTOR 1` and `DRIVER_BOARD_STEPPING 8`.
+The bench is the SPI breakout and the layout the parallel one; the bench's stepper motor is not geared, and the
+layout's gearing is 15 (the user, 2026-12-10). `FULLSTEPS 200` was set by Claude at the user's request; it and the
+stepping are uncommitted, as the user's other bench settings. Don't load the earlier sets:
+- `turntable\old_2026-12-08\`: the parallel breakout's `NodeConfig.h` and a gearing of 15;
+- `turntable\old_2026-12-10_fullsteps400\`: `FULLSTEPS 400`, the repo's value, so every move goes half way.
+
+If the breakout or the stepper settings change again before step D, the images must be built again.
 
 The node reports a `.bin`'s CRC-32 when it receives it, and the same CRC for the image once it runs.
 
@@ -222,6 +223,7 @@ Steps A-C passed, the long runs included (the user's report; no console lines se
   `STEPPER_GEARING_FACTOR 1` with `DRIVER_BOARD_STEPPING 8`. The bench images of 2026-12-08 had the parallel
   breakout's `NodeConfig.h` and a gearing of 15, so they were built again on 2026-12-10 (see The images).
 - **Half moves:** `FULLSTEPS` was still 400, and the bench motor needs 200, so every move in A-C went half way
-  (the user). It does not touch what A-C checked.
+  (the user). It does not touch what A-C checked. `BoardSettings.h` has 200 since 2026-12-10, and the images were
+  built again with it; the IDE's next upload takes it too.
 - **Decision 3** (step 6): whether the TMC2209 stays disabled through a `W1` reset during a move (the motor free, or
   holding) was not reported.
