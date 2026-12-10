@@ -8,11 +8,12 @@ Phases 1-6 the same day, and NodeTest took Phase 1 (built, not yet benched): see
 [Clock_Lights](#clock_lights-2026-12-08), [Roundhouse](#roundhouse-2026-12-08), [Turntable](#turntable-2026-12-08) and
 [NodeTest](#nodetest-2026-12-08) under Rollout. Phase 6's item 4 is Rev 34. Left: the benches, gathered into one
 checklist in [`node_backport_bench.md`](node_backport_bench.md) (2026-12-09). Clock_Lights passed all of it on
-2026-12-09, and Roundhouse and Turntable on 2026-12-10 (Turntable's F, the other breakout, not reported).**
+2026-12-09, and Roundhouse, Turntable and NodeTest on 2026-12-10 (Turntable's F, the other breakout, not reported):
+every node's bench is done.**
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
-| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | `c577b4a`, benched 2026-12-10 | `33f4b2a`, benched 2026-12-10 | `7313eaf0`, benched 2026-12-09 | `e2f5497`, built |
+| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | `c577b4a`, benched 2026-12-10 | `33f4b2a`, benched 2026-12-10 | `7313eaf0`, benched 2026-12-09 | `e2f5497`, benched 2026-12-10 |
 | 2 Firmware upgrade | `6a9d9dc`, benched 2026-12-08 | `139d065`, benched 2026-12-10 | `a0bb00b`, benched 2026-12-10 | `cdefbaa5`, benched 2026-12-09 | (not taken) |
 | 3 Watchdog | `b29aeef`, benched 2026-12-08 | `274a617`, benched 2026-12-10 | `d283be3`, benched 2026-12-10 | `0dc4cd5e` `4dc610b2`, benched 2026-12-09 | (not taken) |
 | 4 Appended settings | `c18478f` `b5eb3a6`, benched 2026-12-08 | `b9d7fc0`, built | `a814207` `b837256`, built; `b837256`'s door states benched 2026-12-10 | `78122121`, built | (not taken) |
@@ -416,7 +417,7 @@ PixelLights paragraph for all four, brings §10.1's adoption up to date, adds §
 - Each phase goes onto the pilot, is benched, then goes to the other three. Commit per phase per repo; build every
   node after each change.
 - Bench results go here, under each phase, with the date and the image's CRC (console `f`, once Phase 2 is in).
-- The benches still to do (Clock_Lights, Roundhouse, Turntable, NodeTest) are one checklist in
+- The benches (Clock_Lights, Roundhouse, Turntable, NodeTest; all passed by 2026-12-10) are one checklist in
   [`node_backport_bench.md`](node_backport_bench.md), with the images in `node_bench\` on the Desktop. The lists
   below are where its steps came from.
 - Turntable builds with either breakout (`NodeConfig.h`). Build both before committing.
@@ -588,6 +589,8 @@ CAN driver's two files and the README. It has no remote: nothing is pushed.
 
 **Bench, NodeTest** (the user's): Phase 1's three checks, per node, above. NodeTest's README now lists them as its CAN
 test's steps 7 and 8.
+
+**NodeTest bench, 2026-12-10 (the user):** all three passed, on the IDE's build of `e2f5497`.
 
 ## Not in this plan
 

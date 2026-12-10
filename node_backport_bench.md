@@ -161,6 +161,8 @@ back, or take a backup in JMRI, first.
 
 Its README lists these as its CAN test's steps 7 and 8.
 
+**Passed 2026-12-10** (all three; see [Results](#results)).
+
 1. [ ] **Upload from the IDE without a power cycle**, on the bus. **Expected:** no `*** CAN: the MCP2518 did not
    start` line, and the node back in JMRI.
 2. [ ] **No cable.** Power it with the LCC cable out. **Expected:** the Serial Monitor answers, and
@@ -240,3 +242,9 @@ Steps A-E passed (the user's reports; no console lines sent). F, the other break
   upload takes them too.
 - **Decision 3** (step 6): after a `W1` reset during a move, the bridge is free (the user). The TMC2209 stays
   disabled through the reset, so the motor holds nothing until the boot homes it.
+
+### NodeTest, 2026-12-10 (the user)
+
+All three steps passed (the user's report; no console lines sent): the upload from the IDE without a power cycle, no
+cable, and the cable plugged in. The image is the IDE's build of `e2f5497` (Phase 1). NodeTest's bench is done, and
+with it the backport's.
