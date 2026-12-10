@@ -8,16 +8,16 @@ Phases 1-6 the same day, and NodeTest took Phase 1 (built, not yet benched): see
 [Clock_Lights](#clock_lights-2026-12-08), [Roundhouse](#roundhouse-2026-12-08), [Turntable](#turntable-2026-12-08) and
 [NodeTest](#nodetest-2026-12-08) under Rollout. Phase 6's item 4 is Rev 34. Left: the benches, gathered into one
 checklist in [`node_backport_bench.md`](node_backport_bench.md) (2026-12-09). Clock_Lights passed all of it on
-2026-12-09.**
+2026-12-09; Roundhouse and Turntable passed steps A-C on 2026-12-10.**
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
-| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | `c577b4a`, built | `33f4b2a`, built | `7313eaf0`, benched 2026-12-09 | `e2f5497`, built |
+| 1 CAN driver | `b3f76bf`, benched 2026-12-08 | `c577b4a`, benched 2026-12-10 | `33f4b2a`, benched 2026-12-10 | `7313eaf0`, benched 2026-12-09 | `e2f5497`, built |
 | 2 Firmware upgrade | `6a9d9dc`, benched 2026-12-08 | `139d065`, built | `a0bb00b`, built | `cdefbaa5`, benched 2026-12-09 | (not taken) |
-| 3 Watchdog | `b29aeef`, benched 2026-12-08 | `274a617`, built | `d283be3`, built | `0dc4cd5e` `4dc610b2`, benched 2026-12-09 | (not taken) |
+| 3 Watchdog | `b29aeef`, benched 2026-12-08 | `274a617`, benched 2026-12-10 but for the wipes | `d283be3`, benched 2026-12-10 but for the wipes | `0dc4cd5e` `4dc610b2`, benched 2026-12-09 | (not taken) |
 | 4 Appended settings | `c18478f` `b5eb3a6`, benched 2026-12-08 | `b9d7fc0`, built | `a814207` `b837256`, built | `78122121`, built | (not taken) |
 | 5 Layout checks | `a49b0e5` (tool: Common), built; no bench | `6a4c511`, built | `fe5f2a7`, built | `d7cba6d4`, built | (not taken) |
-| 6 Standard and docs | Rev 33 written 2026-12-08 (Common); `cb0efd0`: 33.1 and the docs, built | `a361451`, built | `c5e0d44`, built | `08b6a956`, benched 2026-12-09 (33.1 in JMRI) | (not taken) |
+| 6 Standard and docs | Rev 33 written 2026-12-08 (Common); `cb0efd0`: 33.1 and the docs, built | `a361451`, benched 2026-12-10 (33.1 in JMRI) | `c5e0d44`, benched 2026-12-10 (33.1 in JMRI) | `08b6a956`, benched 2026-12-09 (33.1 in JMRI) | (not taken) |
 
 This brings the CommandStation's and the Booster's general node work into the node repos. All six candidates were
 chosen (the user, 2026-12-07). The nodes are Turntable, Roundhouse, Clock_Lights and PixelLights. NodeTest, the
@@ -505,6 +505,9 @@ zeros as the configuration, and the doors still go to the middle. That is unchan
 5. The door states (`b837256`): with some doors open, `i` and a reboot close every door, and so does `erase`. Then
    open a door, wait 3 s for the save, and reboot: it stays open.
 
+**Roundhouse bench, 2026-12-10 (the user):** steps A-C of [`node_backport_bench.md`](node_backport_bench.md#results)
+passed, the long runs included (Phases 1 and 6, and Phase 3 but for the wipes, which are step E).
+
 ### Turntable, 2026-12-08
 
 Turntable shares the pilot's library, but its sketch, `callbacks.cpp`, `config_mem_helper.*` and `CDI.xml` are its own,
@@ -556,6 +559,11 @@ instead of writing their defaults (not done).
 4. `W1` during a move: the bridge stops and the boot homes it. Whether the TMC2209 stays disabled through the reset
    (the motor free, or holding): Decision 3's hardware question.
 5. Both breakouts, if both are on hand.
+
+**Turntable bench, 2026-12-10 (the user):** steps A-C of [`node_backport_bench.md`](node_backport_bench.md#results)
+passed, the long runs included (Phases 1 and 6, and Phase 3 but for the wipes, which are step E). The bench's
+breakout is SPI: `NodeConfig.h` went back to it on 2026-12-09, with a gearing of 1 in `BoardSettings.h`, so the bench
+images were built again. Decision 3's TMC2209 question (item 4) was not reported.
 
 ### NodeTest, 2026-12-08
 

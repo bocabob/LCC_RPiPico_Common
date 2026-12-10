@@ -13,10 +13,10 @@ under [Results](#results) at the end, and the plan's status table says "benched 
 
 | Steps | Clock_Lights | Roundhouse | Turntable |
 |---|---|---|---|
-| A (1): USB upload | passed 2026-12-09 | | |
-| B (2-3): the bus | passed 2026-12-09 | | |
-| C (4-7): the watchdog | passed 2026-12-09 | | |
-| C (8): the long runs | passed 2026-12-09 | | |
+| A (1): USB upload | passed 2026-12-09 | passed 2026-12-10 | passed 2026-12-10 |
+| B (2-3): the bus | passed 2026-12-09 | passed 2026-12-10 | passed 2026-12-10 |
+| C (4-7): the watchdog | passed 2026-12-09 | passed 2026-12-10 | passed 2026-12-10 |
+| C (8): the long runs | passed 2026-12-09 | passed 2026-12-10 | passed 2026-12-10 |
 | D (9-15): upgrade over LCC | passed 2026-12-09 | | |
 | E (16-17): the wipes | passed 2026-12-09 | | |
 | F: if easy | passed 2026-12-09 | | |
@@ -42,13 +42,15 @@ On the Desktop, in `node_bench\`, one folder per node. Load them with JMRI's Dow
 | `roundhouse\1_good_Roundhouse_b837256.bin` | Roundhouse's backport, with the door fix | 174,852 | `a672a2e1` | Dec 8 2026 17:32:38 |
 | `roundhouse\2_other_product_PixelLights.bin` | another node's image | 178,932 | `7f0c9763` | |
 | `roundhouse\3_uf2_Roundhouse.uf2` | the backport as a `.uf2` | 350,720 | | |
-| `turntable\1_good_Turntable_parallel_a361451.bin` | Turntable's backport, parallel breakout | 276,596 | `b9e431e4` | Dec 8 2026 19:53:20 |
+| `turntable\1_good_Turntable_spi_a361451.bin` | Turntable's backport, SPI breakout | 306,588 | `4c363584` | Dec 10 2026 09:37:04 |
 | `turntable\2_other_product_PixelLights.bin` | another node's image | 178,932 | `7f0c9763` | |
-| `turntable\3_uf2_Turntable_parallel.uf2` | the backport as a `.uf2` | 553,984 | | |
-| `turntable\4_other_breakout_Turntable_spi_a361451.bin` | the SPI breakout's build | 306,676 | `07619991` | Dec 8 2026 20:01:02 |
+| `turntable\3_uf2_Turntable_spi.uf2` | the backport as a `.uf2` | 613,888 | | |
+| `turntable\4_other_breakout_Turntable_parallel_a361451.bin` | the parallel breakout's build | 276,628 | `ff044d7b` | Dec 10 2026 09:44:36 |
 
-Turntable's two were built from the repo as it stands, with your uncommitted stepper settings (`BoardSettings.h`). If
-the bench's Turntable has the SPI breakout, `4_` is its good image and `1_` the other breakout's.
+Turntable's were built again on 2026-12-10 from the repo as it stands: the SPI breakout (`NodeConfig.h`) and your
+uncommitted `DRIVER_BOARD_STEPPING 8`, with `STEPPER_GEARING_FACTOR 1` (`BoardSettings.h`). The first set, built on
+2026-12-08 with the parallel breakout and a gearing of 15, is in `turntable\old_2026-12-08\`: don't load it. If the
+breakout or the stepper settings change again before step D, the images must be built again.
 
 The node reports a `.bin`'s CRC-32 when it receives it, and the same CRC for the image once it runs.
 
@@ -196,9 +198,24 @@ Steps A-F passed: Clock_Lights' bench is done. A-C, the long runs included, ran 
      a smaller count than an earlier one.
 9. **D, the upgrade over LCC (steps 9-15):** passed (the user's report; no console lines kept here). Step 9's upload
    took 20 min: 1,149,692 bytes, about 960 bytes a second. At that rate Roundhouse's `1_good` (174,852 bytes) takes
-   about 3 min and Turntable's (276,596 bytes) about 5.
+   about 3 min and Turntable's (306,588 bytes) about 5.
 10. **E, the wipes (step 17; step 16 is Roundhouse's):** passed (the user's report). By the step: `i`, then `erase`
     and `Y`, each ran to the end with no watchdog reset, and the boot after `erase` wrote the defaults.
 11. **F, the display unplugged:** passed (the user's report). By the step: the boot printed
     `LT7381/RA8876 display init failed: the clock is not drawn until the next boot` and the node came onto the bus,
     rather than the known hang in `setup()`.
+
+### Roundhouse, 2026-12-10 (the user)
+
+Steps A-C passed, the long runs included (the user's report; no console lines sent). The image is the IDE's build of
+`b837256`. Step 7's longest turns were not sent.
+
+### Turntable, 2026-12-10 (the user)
+
+Steps A-C passed, the long runs included (the user's report; no console lines sent). The image is the IDE's build of
+`a361451` with the user's uncommitted settings. Step 7's longest turns were not sent.
+- **The breakout:** on 2026-12-09 at 20:24 `NodeConfig.h` went back to the SPI breakout, and `BoardSettings.h` to
+  `STEPPER_GEARING_FACTOR 1` with `DRIVER_BOARD_STEPPING 8`. The bench images of 2026-12-08 had the parallel
+  breakout's `NodeConfig.h` and a gearing of 15, so they were built again on 2026-12-10 (see The images).
+- **Decision 3** (step 6): whether the TMC2209 stays disabled through a `W1` reset during a move (the motor free, or
+  holding) was not reported.
