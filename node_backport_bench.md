@@ -17,9 +17,9 @@ under [Results](#results) at the end, and the plan's status table says "benched 
 | B (2-3): the bus | passed 2026-12-09 | passed 2026-12-10 | passed 2026-12-10 |
 | C (4-7): the watchdog | passed 2026-12-09 | passed 2026-12-10 | passed 2026-12-10 |
 | C (8): the long runs | passed 2026-12-09 | passed 2026-12-10 | passed 2026-12-10 |
-| D (9-15): upgrade over LCC | passed 2026-12-09 | | |
-| E (16-17): the wipes | passed 2026-12-09 | | |
-| F: if easy | passed 2026-12-09 | | |
+| D (9-15): upgrade over LCC | passed 2026-12-09 | passed 2026-12-10 | |
+| E (16-17): the wipes | passed 2026-12-09 | passed 2026-12-10 | |
+| F: if easy | passed 2026-12-09 | (none for it) | |
 
 ## Done without the bench
 
@@ -212,8 +212,11 @@ Steps A-F passed: Clock_Lights' bench is done. A-C, the long runs included, ran 
 
 ### Roundhouse, 2026-12-10 (the user)
 
-Steps A-C passed, the long runs included (the user's report; no console lines sent). The image is the IDE's build of
-`b837256`. Step 7's longest turns were not sent.
+Steps A-E passed (F has nothing for Roundhouse): its bench is done. The user's reports, with no console lines sent.
+- **A-C**, the long runs included, ran on the IDE's build of `b837256`. Step 7's longest turns were not sent.
+- **D, the upgrade over LCC (steps 9-15):** passed. Since D the node runs `1_good`. The upload's time for step 9 was
+  not sent.
+- **E, the wipes:** passed, step 16's door states (`b837256`) and step 17's `i` and `erase` with no watchdog reset.
 
 ### Turntable, 2026-12-10 (the user)
 
