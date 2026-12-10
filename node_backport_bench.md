@@ -49,7 +49,10 @@ On the Desktop, in `node_bench\`, one folder per node. Load them with JMRI's Dow
 
 Turntable's were built again on 2026-12-10 from the repo as it stands: the SPI breakout (`NodeConfig.h`) and your
 uncommitted `DRIVER_BOARD_STEPPING 8`, with `STEPPER_GEARING_FACTOR 1` (`BoardSettings.h`). A gearing of 1 is right
-for the bench: its stepper motor is not geared (the user, 2026-12-10); the layout's is 15. The first set, built on
+for the bench: its stepper motor is not geared (the user, 2026-12-10); the layout's is 15. **Not yet right for the
+bench:** they have `FULLSTEPS 400`, the repo's value, and the bench motor needs 200, so every move goes half way. Don't
+load them: they are to be built again once `BoardSettings.h` has `FULLSTEPS 200`. The bench is the SPI breakout and
+the layout the parallel one (the user, 2026-12-10). The first set, built on
 2026-12-08 with the parallel breakout and a gearing of 15, is in `turntable\old_2026-12-08\`: don't load it. If the
 breakout or the stepper settings change again before step D, the images must be built again.
 
@@ -218,5 +221,7 @@ Steps A-C passed, the long runs included (the user's report; no console lines se
 - **The breakout:** on 2026-12-09 at 20:24 `NodeConfig.h` went back to the SPI breakout, and `BoardSettings.h` to
   `STEPPER_GEARING_FACTOR 1` with `DRIVER_BOARD_STEPPING 8`. The bench images of 2026-12-08 had the parallel
   breakout's `NodeConfig.h` and a gearing of 15, so they were built again on 2026-12-10 (see The images).
+- **Half moves:** `FULLSTEPS` was still 400, and the bench motor needs 200, so every move in A-C went half way
+  (the user). It does not touch what A-C checked.
 - **Decision 3** (step 6): whether the TMC2209 stays disabled through a `W1` reset during a move (the motor free, or
   holding) was not reported.
