@@ -42,18 +42,20 @@ On the Desktop, in `node_bench\`, one folder per node. Load them with JMRI's Dow
 | `roundhouse\1_good_Roundhouse_b837256.bin` | Roundhouse's backport, with the door fix | 174,852 | `a672a2e1` | Dec 8 2026 17:32:38 |
 | `roundhouse\2_other_product_PixelLights.bin` | another node's image | 178,932 | `7f0c9763` | |
 | `roundhouse\3_uf2_Roundhouse.uf2` | the backport as a `.uf2` | 350,720 | | |
-| `turntable\1_good_Turntable_spi_a361451.bin` | Turntable's backport, SPI breakout | 306,588 | `96c695a1` | Dec 10 2026 10:08:49 |
+| `turntable\1_good_Turntable_spi_a361451.bin` | Turntable's backport, SPI breakout | 306,604 | `be4dcbea` | Dec 10 2026 10:44:44 |
 | `turntable\2_other_product_PixelLights.bin` | another node's image | 178,932 | `7f0c9763` | |
 | `turntable\3_uf2_Turntable_spi.uf2` | the backport as a `.uf2` | 613,888 | | |
-| `turntable\4_other_breakout_Turntable_parallel_a361451.bin` | the parallel breakout's build | 276,628 | `6230c949` | Dec 10 2026 10:14:12 |
+| `turntable\4_other_breakout_Turntable_parallel_a361451.bin` | the parallel breakout's build | 276,644 | `f48659b2` | Dec 10 2026 10:49:56 |
 
-Turntable's were built on 2026-12-10 from the repo as it stands, set for the bench: the SPI breakout
-(`NodeConfig.h`), and in `BoardSettings.h` `FULLSTEPS 200`, `STEPPER_GEARING_FACTOR 1` and `DRIVER_BOARD_STEPPING 8`.
-The bench is the SPI breakout and the layout the parallel one; the bench's stepper motor is not geared, and the
-layout's gearing is 15 (the user, 2026-12-10). `FULLSTEPS 200` was set by Claude at the user's request; it and the
-stepping are uncommitted, as the user's other bench settings. Don't load the earlier sets:
+Turntable's were built on 2026-12-10 for the bench, from the repo as committed (`a361451`, no uncommitted change):
+the SPI breakout (`NodeConfig.h`), and in `BoardSettings.h` `FULLSTEPS 400`, `STEPPER_GEARING_FACTOR 1` and
+`DRIVER_BOARD_STEPPING 16`, 6,400 steps a turn. The bench is the SPI breakout and the layout the parallel one; the
+bench's stepper motor is not geared, and the layout's gearing is 15 (the user, 2026-12-10). The stepping only
+multiplies the firmware's step counts: the TMC2209's own microstepping is set by the board, not by the firmware.
+Don't load the earlier sets:
 - `turntable\old_2026-12-08\`: the parallel breakout's `NodeConfig.h` and a gearing of 15;
-- `turntable\old_2026-12-10_fullsteps400\`: `FULLSTEPS 400`, the repo's value, so every move goes half way.
+- `turntable\old_2026-12-10_400x8\`: `FULLSTEPS 400` with a stepping of 8, so every move goes half way;
+- `turntable\old_2026-12-10_200x8\`: `FULLSTEPS 200` with a stepping of 8, a quarter (the user, after loading it).
 
 If the breakout or the stepper settings change again before step D, the images must be built again.
 
@@ -203,7 +205,7 @@ Steps A-F passed: Clock_Lights' bench is done. A-C, the long runs included, ran 
      a smaller count than an earlier one.
 9. **D, the upgrade over LCC (steps 9-15):** passed (the user's report; no console lines kept here). Step 9's upload
    took 20 min: 1,149,692 bytes, about 960 bytes a second. At that rate Roundhouse's `1_good` (174,852 bytes) takes
-   about 3 min and Turntable's (306,588 bytes) about 5.
+   about 3 min and Turntable's (306,604 bytes) about 5.
 10. **E, the wipes (step 17; step 16 is Roundhouse's):** passed (the user's report). By the step: `i`, then `erase`
     and `Y`, each ran to the end with no watchdog reset, and the boot after `erase` wrote the defaults.
 11. **F, the display unplugged:** passed (the user's report). By the step: the boot printed
@@ -225,8 +227,10 @@ Steps A-C passed, the long runs included (the user's report; no console lines se
 - **The breakout:** on 2026-12-09 at 20:24 `NodeConfig.h` went back to the SPI breakout, and `BoardSettings.h` to
   `STEPPER_GEARING_FACTOR 1` with `DRIVER_BOARD_STEPPING 8`. The bench images of 2026-12-08 had the parallel
   breakout's `NodeConfig.h` and a gearing of 15, so they were built again on 2026-12-10 (see The images).
-- **Half moves:** `FULLSTEPS` was still 400, and the bench motor needs 200, so every move in A-C went half way
-  (the user). It does not touch what A-C checked. `BoardSettings.h` has 200 since 2026-12-10, and the images were
-  built again with it; the IDE's next upload takes it too.
+- **Half moves:** A-C ran with `FULLSTEPS 400` and a stepping of 8, 3,200 steps a turn, so every move went half way
+  (the user). It does not touch what A-C checked. `FULLSTEPS 200` (Claude, at the user's request) moved a quarter.
+  The bench needs 6,400: `FULLSTEPS 400` with a stepping of 16, the repo's committed values, set back on 2026-12-10
+  (`BoardSettings.h` now has no uncommitted change). The images were built again with them, and the IDE's next
+  upload takes them too.
 - **Decision 3** (step 6): whether the TMC2209 stays disabled through a `W1` reset during a move (the motor free, or
   holding) was not reported.

@@ -563,8 +563,9 @@ instead of writing their defaults (not done).
 
 **Turntable bench, 2026-12-10 (the user):** steps A-C of [`node_backport_bench.md`](node_backport_bench.md#results)
 passed, the long runs included (Phases 1 and 6, and Phase 3 but for the wipes, which are step E). The bench's
-breakout is SPI: `NodeConfig.h` went back to it on 2026-12-09, with a gearing of 1 in `BoardSettings.h`, so the bench
-images were built again. Decision 3's TMC2209 question (item 4) was not reported.
+breakout is SPI, with a gearing of 1, `FULLSTEPS 400` and a stepping of 16: the repo's committed values (the user,
+2026-12-10; the layout is the parallel breakout with a gearing of 15). The bench images were built again with them.
+Decision 3's TMC2209 question (item 4) was not reported.
 
 ### NodeTest, 2026-12-08
 
