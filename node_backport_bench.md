@@ -48,7 +48,8 @@ On the Desktop, in `node_bench\`, one folder per node. Load them with JMRI's Dow
 | `turntable\4_other_breakout_Turntable_parallel_a361451.bin` | the parallel breakout's build | 276,628 | `ff044d7b` | Dec 10 2026 09:44:36 |
 
 Turntable's were built again on 2026-12-10 from the repo as it stands: the SPI breakout (`NodeConfig.h`) and your
-uncommitted `DRIVER_BOARD_STEPPING 8`, with `STEPPER_GEARING_FACTOR 1` (`BoardSettings.h`). The first set, built on
+uncommitted `DRIVER_BOARD_STEPPING 8`, with `STEPPER_GEARING_FACTOR 1` (`BoardSettings.h`). A gearing of 1 is right
+for the bench: its stepper motor is not geared (the user, 2026-12-10); the layout's is 15. The first set, built on
 2026-12-08 with the parallel breakout and a gearing of 15, is in `turntable\old_2026-12-08\`: don't load it. If the
 breakout or the stepper settings change again before step D, the images must be built again.
 
