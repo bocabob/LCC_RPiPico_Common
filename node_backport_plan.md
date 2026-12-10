@@ -7,7 +7,8 @@ the pilot took it the same day (33.1 and its docs): the pilot is done. Clock_Lig
 Phases 1-6 the same day, and NodeTest took Phase 1 (built, not yet benched): see
 [Clock_Lights](#clock_lights-2026-12-08), [Roundhouse](#roundhouse-2026-12-08), [Turntable](#turntable-2026-12-08) and
 [NodeTest](#nodetest-2026-12-08) under Rollout. Phase 6's item 4 is Rev 34. Left: the benches, gathered into one
-checklist in [`node_backport_bench.md`](node_backport_bench.md) (2026-12-09).**
+checklist in [`node_backport_bench.md`](node_backport_bench.md) (2026-12-09). Clock_Lights passed all of it on
+2026-12-09.**
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
@@ -454,9 +455,10 @@ Every build: 0 warnings, 0 errors. Phase 6's is 1,124,448 bytes, with `sw=33.1` 
 4. If it is easy to do: boot with the display unplugged. `display init failed: the clock is not drawn` and the node on
    the bus, or a hang in `setup()` (the case above).
 
-**Clock_Lights bench, 2026-12-09 (the user):** steps A-D of [`node_backport_bench.md`](node_backport_bench.md#results)
-passed (Phases 1, 2, 3 and 6), the two long runs included. `loop()`'s longest turn was 282.7 ms, a full redraw; in an
-hour on the bus, 40.5 ms. The 1.12 MB upload (item 2 above) took 20 min, about 960 bytes a second. Left: E (the wipes) and F.
+**Clock_Lights bench, 2026-12-09 (the user):** steps A-F of [`node_backport_bench.md`](node_backport_bench.md#results)
+passed (Phases 1, 2, 3 and 6), the two long runs and the wipes included: its bench is done. With the display
+unplugged, the boot reported the failed init and the node came onto the bus. `loop()`'s longest turn was 282.7 ms, a full redraw; in an
+hour on the bus, 40.5 ms. The 1.12 MB upload (item 2 above) took 20 min, about 960 bytes a second.
 
 ### Roundhouse, 2026-12-08
 

@@ -18,8 +18,8 @@ under [Results](#results) at the end, and the plan's status table says "benched 
 | C (4-7): the watchdog | passed 2026-12-09 | | |
 | C (8): the long runs | passed 2026-12-09 | | |
 | D (9-15): upgrade over LCC | passed 2026-12-09 | | |
-| E (16-17): the wipes | | | |
-| F: if easy | | | |
+| E (16-17): the wipes | passed 2026-12-09 | | |
+| F: if easy | passed 2026-12-09 | | |
 
 ## Done without the bench
 
@@ -162,7 +162,7 @@ Its README lists these as its CAN test's steps 7 and 8.
 
 ### Clock_Lights, 2026-12-09 (the user)
 
-Steps A-D passed. A-C, the long runs included, ran on the IDE's build of `08b6a956`: `built=Dec  9 2026 14:16:13`,
+Steps A-F passed: Clock_Lights' bench is done. A-C, the long runs included, ran on the IDE's build of `08b6a956`: `built=Dec  9 2026 14:16:13`,
 1,149,692 bytes (the same size as `1_good`), CRC-32 `0c487362`. Since D the node runs `1_good`. Node
 `05.01.01.01.94.08`.
 1. **USB upload:** `Firmware upgrade through LCC: offered (2040 KB free in LittleFS)`,
@@ -197,3 +197,8 @@ Steps A-D passed. A-C, the long runs included, ran on the IDE's build of `08b6a9
 9. **D, the upgrade over LCC (steps 9-15):** passed (the user's report; no console lines kept here). Step 9's upload
    took 20 min: 1,149,692 bytes, about 960 bytes a second. At that rate Roundhouse's `1_good` (174,852 bytes) takes
    about 3 min and Turntable's (276,596 bytes) about 5.
+10. **E, the wipes (step 17; step 16 is Roundhouse's):** passed (the user's report). By the step: `i`, then `erase`
+    and `Y`, each ran to the end with no watchdog reset, and the boot after `erase` wrote the defaults.
+11. **F, the display unplugged:** passed (the user's report). By the step: the boot printed
+    `LT7381/RA8876 display init failed: the clock is not drawn until the next boot` and the node came onto the bus,
+    rather than the known hang in `setup()`.
