@@ -17,8 +17,8 @@ under [Results](#results) at the end, and the plan's status table says "benched 
 | B (2-3): the bus | passed 2026-12-09 | passed 2026-12-10 | passed 2026-12-10 |
 | C (4-7): the watchdog | passed 2026-12-09 | passed 2026-12-10 | passed 2026-12-10 |
 | C (8): the long runs | passed 2026-12-09 | passed 2026-12-10 | passed 2026-12-10 |
-| D (9-15): upgrade over LCC | passed 2026-12-09 | passed 2026-12-10 | |
-| E (16-17): the wipes | passed 2026-12-09 | passed 2026-12-10 | |
+| D (9-15): upgrade over LCC | passed 2026-12-09 | passed 2026-12-10 | passed 2026-12-10 |
+| E (16-17): the wipes | passed 2026-12-09 | passed 2026-12-10 | passed 2026-12-10 |
 | F: if easy | passed 2026-12-09 | (none for it) | |
 
 ## Done without the bench
@@ -222,8 +222,14 @@ Steps A-E passed (F has nothing for Roundhouse): its bench is done. The user's r
 
 ### Turntable, 2026-12-10 (the user)
 
-Steps A-C passed, the long runs included (the user's report; no console lines sent). The image is the IDE's build of
-`a361451` with the user's uncommitted settings. Step 7's longest turns were not sent.
+Steps A-E passed (the user's reports; no console lines sent). F, the other breakout, was not reported.
+- **A-C**, the long runs included, ran on the IDE's build of `a361451` with the user's uncommitted settings of the
+  time. Step 7's longest turns were not sent.
+- **D, the upgrade over LCC (steps 9-15):** passed, with the hold during the upload, the other breakout's image
+  refused (step 13) and the abandoned upload. The repo was still `a361451` with no uncommitted change, so the images
+  were the set in the table above (`1_good` CRC-32 `be4dcbea`); since D the node runs `1_good`. The upload's time
+  for step 9 was not sent.
+- **E, the wipes (step 17):** passed: `i`, then `erase` and `Y`, each with no watchdog reset.
 - **The breakout:** on 2026-12-09 at 20:24 `NodeConfig.h` went back to the SPI breakout, and `BoardSettings.h` to
   `STEPPER_GEARING_FACTOR 1` with `DRIVER_BOARD_STEPPING 8`. The bench images of 2026-12-08 had the parallel
   breakout's `NodeConfig.h` and a gearing of 15, so they were built again on 2026-12-10 (see The images).

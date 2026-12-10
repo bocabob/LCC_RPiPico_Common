@@ -8,13 +8,13 @@ Phases 1-6 the same day, and NodeTest took Phase 1 (built, not yet benched): see
 [Clock_Lights](#clock_lights-2026-12-08), [Roundhouse](#roundhouse-2026-12-08), [Turntable](#turntable-2026-12-08) and
 [NodeTest](#nodetest-2026-12-08) under Rollout. Phase 6's item 4 is Rev 34. Left: the benches, gathered into one
 checklist in [`node_backport_bench.md`](node_backport_bench.md) (2026-12-09). Clock_Lights passed all of it on
-2026-12-09, and Roundhouse on 2026-12-10; Turntable passed steps A-C on 2026-12-10.**
+2026-12-09, and Roundhouse and Turntable on 2026-12-10 (Turntable's F, the other breakout, not reported).**
 
 | Phase | PixelLights (pilot) | Turntable | Roundhouse | Clock_Lights | NodeTest |
 |---|---|---|---|---|---|
 | 1 CAN driver | `b3f76bf`, benched 2026-12-08 | `c577b4a`, benched 2026-12-10 | `33f4b2a`, benched 2026-12-10 | `7313eaf0`, benched 2026-12-09 | `e2f5497`, built |
-| 2 Firmware upgrade | `6a9d9dc`, benched 2026-12-08 | `139d065`, built | `a0bb00b`, benched 2026-12-10 | `cdefbaa5`, benched 2026-12-09 | (not taken) |
-| 3 Watchdog | `b29aeef`, benched 2026-12-08 | `274a617`, benched 2026-12-10 but for the wipes | `d283be3`, benched 2026-12-10 | `0dc4cd5e` `4dc610b2`, benched 2026-12-09 | (not taken) |
+| 2 Firmware upgrade | `6a9d9dc`, benched 2026-12-08 | `139d065`, benched 2026-12-10 | `a0bb00b`, benched 2026-12-10 | `cdefbaa5`, benched 2026-12-09 | (not taken) |
+| 3 Watchdog | `b29aeef`, benched 2026-12-08 | `274a617`, benched 2026-12-10 | `d283be3`, benched 2026-12-10 | `0dc4cd5e` `4dc610b2`, benched 2026-12-09 | (not taken) |
 | 4 Appended settings | `c18478f` `b5eb3a6`, benched 2026-12-08 | `b9d7fc0`, built | `a814207` `b837256`, built; `b837256`'s door states benched 2026-12-10 | `78122121`, built | (not taken) |
 | 5 Layout checks | `a49b0e5` (tool: Common), built; no bench | `6a4c511`, built | `fe5f2a7`, built | `d7cba6d4`, built | (not taken) |
 | 6 Standard and docs | Rev 33 written 2026-12-08 (Common); `cb0efd0`: 33.1 and the docs, built | `a361451`, benched 2026-12-10 (33.1 in JMRI) | `c5e0d44`, benched 2026-12-10 (33.1 in JMRI) | `08b6a956`, benched 2026-12-09 (33.1 in JMRI) | (not taken) |
@@ -561,8 +561,9 @@ instead of writing their defaults (not done).
    (the motor free, or holding): Decision 3's hardware question.
 5. Both breakouts, if both are on hand.
 
-**Turntable bench, 2026-12-10 (the user):** steps A-C of [`node_backport_bench.md`](node_backport_bench.md#results)
-passed, the long runs included (Phases 1 and 6, and Phase 3 but for the wipes, which are step E). The bench's
+**Turntable bench, 2026-12-10 (the user):** steps A-E of [`node_backport_bench.md`](node_backport_bench.md#results)
+passed, the long runs, the hold during an upload (Decision 4) and the wipes included (Phases 1, 2, 3 and 6). Item 5,
+the other breakout, was not reported. The upload's time was not sent. The bench's
 breakout is SPI, with a gearing of 1, `FULLSTEPS 400` and a stepping of 16: the repo's committed values (the user,
 2026-12-10; the layout is the parallel breakout with a gearing of 15). The bench images were built again with them.
 Decision 3's TMC2209 question (item 4) was not reported.
