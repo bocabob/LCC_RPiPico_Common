@@ -238,5 +238,5 @@ Steps A-E passed (the user's reports; no console lines sent). F, the other break
   The bench needs 6,400: `FULLSTEPS 400` with a stepping of 16, the repo's committed values, set back on 2026-12-10
   (`BoardSettings.h` now has no uncommitted change). The images were built again with them, and the IDE's next
   upload takes them too.
-- **Decision 3** (step 6): whether the TMC2209 stays disabled through a `W1` reset during a move (the motor free, or
-  holding) was not reported.
+- **Decision 3** (step 6): after a `W1` reset during a move, the bridge is free (the user). The TMC2209 stays
+  disabled through the reset, so the motor holds nothing until the boot homes it.

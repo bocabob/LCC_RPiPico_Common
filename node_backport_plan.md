@@ -61,6 +61,8 @@ the CommandStation.
      question.
    - **Decided (the user, 2026-12-08): armed, 3 s**, as on the other nodes. The TMC2209 question is on Turntable's
      bench list.
+   - **Answered on the bench (the user, 2026-12-10):** after a `W1` reset during a move, the bridge is free. The
+     TMC2209 stays disabled through the reset, so the motor holds nothing until the boot homes it.
 4. **Turntable during a firmware upgrade** (Phase 2). The Booster holds its track off for the whole upgrade.
    - *Recommended:* Turntable refuses new moves from Freeze until the reboot, and finishes a move already running.
    - The other nodes keep running.
@@ -566,7 +568,7 @@ passed, the long runs, the hold during an upload (Decision 4) and the wipes incl
 the other breakout, was not reported. The upload's time was not sent. The bench's
 breakout is SPI, with a gearing of 1, `FULLSTEPS 400` and a stepping of 16: the repo's committed values (the user,
 2026-12-10; the layout is the parallel breakout with a gearing of 15). The bench images were built again with them.
-Decision 3's TMC2209 question (item 4) was not reported.
+Decision 3's TMC2209 question (item 4): the bridge is free through a `W1` reset during a move.
 
 ### NodeTest, 2026-12-08
 
