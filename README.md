@@ -110,6 +110,18 @@ the layout's Emergency Off (and, since 2026-11-25, asking the layout's power sta
 POM relay, and the meter reports. Both repos follow it; a format change bumps its version byte in
 both together.
 
+## 4. The Logic node
+
+[`logic_node_spec.md`](logic_node_spec.md) (v0.2 draft, 2026-12-12): one node on a v3.x board
+that holds a layout's logic, using the conditionals that Tower LCC and Signal LCC users
+already know. It covers their exact behavior, the settings layout for 32 KB and 64 KB chips,
+where FRAM is worth fitting, and the test cases. It leaves room for EventScript on the same
+node.
+
+[`logic_engine/`](logic_engine/) holds the part that runs the conditionals, in plain C, with tests
+that run on a PC: `py -3 logic_engine/test/run_tests.py`. The node firmware around it isn't
+written yet.
+
 ## How the two relate
 
 The Node Standard is the platform; EventScript is an optional engine a node firmware

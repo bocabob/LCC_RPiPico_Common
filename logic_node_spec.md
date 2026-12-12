@@ -1,0 +1,720 @@
+# LCC Logic Node Specification: v0.2 (draft, 2026-12-12)
+
+One LCC node that holds a layout's logic. It runs the conditionals that Tower LCC and
+Signal LCC users already know, with more of them and a few additions. EventScript can join
+it later on the same node without moving anything (§14).
+
+**Status:** the engine that runs the conditionals is written and tested on a PC (phase L1, §10 to
+§12). There is no node firmware yet, and nothing has run on a board. §13 lists the choices made.
+
+**Credit:** the conditional model, its terms and its setting names come from the Tower LCC
+and Signal LCC manuals by RR-CirKits, Inc. (Dick Bronson). This is an independent
+implementation written from those manuals. `Logic.h`/`Logic.cpp` in `ESP32MRNSketches`
+(Robert Heller) implement the same model under the GPL. They are a useful reference, but
+**do not copy code from them** into these BSD-licensed repos.
+
+In this document, **"RR"** marks behavior taken from the manuals and **"ours"** marks a
+choice made here, either because the manuals leave the point open or because we add to it.
+
+## 1. Scope
+
+**In scope**
+- 64 conditionals on the 32 KB chip fitted today, 128 on a 64 KB chip.
+- Track circuits that work with Signal LCC nodes.
+- Four new things a variable can watch: an I/O line, another conditional, a fast-clock time,
+  and startup.
+- The 16 I/O lines of the v3.x node board.
+- A live status page, readable in JMRI, showing every variable, result and running delay.
+
+**Out of scope**
+- **Safety interlocks.** A lost event, a full queue or a power cut can make any event-driven
+  logic wrong. Turntable limits, booster shutdown and similar protection stay in the node
+  that does the work.
+- **Counting, arithmetic and sequences.** Conditionals can't count. That is EventScript's job.
+
+One node holding all the logic is also one node that can stop all the logic. Keep a layout's
+essential signals on more than one node if that matters.
+
+## 2. Hardware
+
+A standard v3.x node board with a Pico 2 and no breakout board.
+
+| Item | Use |
+|---|---|
+| IO1 (gp8–15), IO2 (gp16–22, gp5) | 16 lines, on pins 1–4 and 7–10 of each connector. Pin 5 is ground; pin 6 is the jumper-selected 3.3 V or 5 V |
+| gp5 | Line 16, shared with the Blue button. If line 16 is an output, the button can't be used |
+| gp28 | Gold button, not used as a line |
+| IC5 | Settings chip: EEPROM or FRAM (§8) |
+
+The lines are Pico pins: 3.3 V logic and a few milliamps. They need a driver board for
+relays, lamps or turnout motors.
+
+## 3. Terms
+
+- **Variable:** one remembered true/false value. Each conditional has two, V1 and V2.
+- **Function:** how V1 and V2 combine, such as `V1 AND V2`.
+- **Value:** the function's current answer, true or false.
+- **Group:** consecutive conditionals set to `Group`, ending with one set to `Last (Single)`.
+  A lone `Last (Single)` is a group of one.
+- **Outcome:** the value a conditional last acted on.
+- **Blank event:** an event ID of all zeros. It never matches and is never sent.
+
+## 4. How conditionals behave
+
+### 4.1 The settings of one conditional
+
+| Setting | Choices (first is the default) |
+|---|---|
+| Description | 32 characters |
+| Group Function | `0` Blocked, `1` Group, `2` Last (Single) |
+| Variable 1 and 2, each: | |
+| – Trigger | `0` On Variable Change, `1` On Matching Event, `2` None |
+| – Source | `0` the variable's own events, `1`–`8` Track Circuit 1–8, and the additions in §5 |
+| – Track Speed | `0` Stop, `1` Restricting/Tumble Down, `2` Slow, `3` Medium, `4` Limited, `5` Approach, `6` Approach Medium, `7` Clear/Proceed |
+| – Number | Which line, conditional or clock time, for the sources in §5 (ours) |
+| – Event to set true, Event to set false | Event IDs |
+| Logic Function | `0` V1 AND V2, `1` V1 OR V2, `2` V1 XOR V2, `3` V1 AND V2 => change, `4` V1 OR V2 => change, `5` V1 AND then V2, `6` V1 only, `7` V2 only, `8` null => true |
+| Action when True | `0` Send then Exit Group, `1` Send then Evaluate Next, `2` Exit Group, `3` Evaluate Next, `4` Send then Send Next |
+| Action when False | The same five, default `3` Evaluate Next |
+| Delay Time, Units | 0–60,000; `0` milliseconds, `1` seconds, `2` minutes |
+| Retriggerable | `0` No, `1` Yes |
+| Actions 1–4, each: | |
+| – Send | `0` None, `1` Immediately, `2` After delay, `3` Immediate if True, `4` Immediate if False, `5` Delayed if True, `6` Delayed if False |
+| – Event | Event ID |
+
+"Not" is done as on the Tower: swap the true and false events of the variable (RR).
+
+### 4.2 Step 1: an event updates the variables
+
+Events are handled one at a time, in the order they arrive. For each event:
+
+1. Every variable in every conditional that isn't Blocked is checked. If the event is the
+   variable's "true" event, it becomes true. If it is the "false" event, it becomes false. (RR)
+2. A track circuit holds the last speed received. A variable watching it is true when that
+   speed matches its Track Speed setting, and false for any other speed. (RR)
+3. **All variables are updated before anything is evaluated** (ours). A variable is updated
+   even when its group is later skipped, so it is never stale.
+4. A variable that has never seen either event is **unknown**. Unknown counts as false in a
+   function, but the first event always counts as a change, even a "false" one (ours). So a
+   new signal shows its first aspect as soon as anything is reported.
+5. If both events are the same ID, it sets the variable true (ours).
+6. A new or edited conditional forgets its variables. One that watches a track circuit or a §5
+   source takes that source's current state straight away, without sending anything. Its first
+   report still counts as a change (ours).
+
+The function decides which variables matter. `V1 only` ignores V2, `V2 only` ignores V1, and
+`null` ignores both. An ignored variable is not updated and its events are not registered.
+
+### 4.3 Step 2: which conditionals are triggered
+
+A variable **fires** when its Trigger setting is satisfied:
+
+- *On Variable Change:* the event changed it.
+- *On Matching Event:* the event matched it, changed or not.
+- *None:* never. The variable is still updated and used in the function.
+
+| Function | Triggered when | Value |
+|---|---|---|
+| AND, OR, XOR, V1 only, V2 only | a variable it uses fires | from the variables |
+| `=> change` (3, 4) | a variable fires **and** the AND (or OR) result changed | true for this event only |
+| `V1 AND then V2` (5) | V2 fires and becomes true while V1 was **already** true | true until V1 or V2 goes false |
+| `null` (8) | never | always true |
+
+For `V1 AND then V2`, one event that sets both variables true doesn't count, because V1 was
+not true first. V2 can go false and true again for another trigger while V1 stays true (RR).
+With *On Matching Event* on V2, a repeated "true" event for V2 is another trigger too (ours).
+
+### 4.4 Step 3: evaluating a group
+
+Each group with at least one triggered conditional is evaluated once, groups in table order.
+The **entry** is the first triggered conditional in the group.
+
+1. **Check what's before the entry.** If an earlier conditional's current value gives it an
+   exiting action, the whole group is skipped. (RR says this for an earlier *true*
+   conditional. Applying it to false as well is ours; it lets a conditional act as an enable
+   gate, test 16.)
+2. **Evaluate from the entry down**, one conditional at a time, triggered or not. (RR: "Evaluation effectively
+   begins starting from the first to the last conditional in each group".)
+   Take the Action when True or Action when False:
+   - *Send then Exit Group:* send (§4.5), then stop. Everything below loses its outcome (§4.5).
+   - *Send then Evaluate Next:* send, then continue with the next conditional.
+   - *Exit Group:* stop without sending. Everything below loses its outcome.
+   - *Evaluate Next:* continue without sending.
+   - *Send then Send Next:* §4.7.
+3. Blocked conditionals inside a group are passed over. They don't end it. A group with no
+   `Last` ends at the end of the table.
+
+This gives the usual mast: most restrictive rule first, `null` last for the default aspect.
+
+### 4.5 Sending, and outcomes that stand
+
+**An outcome is sent once and then stands until something ends it.** A conditional that is
+evaluated again with the same outcome still standing sends nothing. This is RR's "no aspect
+change, no message", applied to every conditional.
+
+An outcome stops standing when:
+- the conditional's value changes,
+- an earlier conditional in the group exits and takes over, or
+- the conditional is evaluated and its action doesn't send.
+
+**Exception:** a conditional triggered by *On Matching Event* always sends, standing or not.
+That is RR's way to let the same event trigger repeatedly. The `=> change` functions and
+`V1 AND then V2` also send every time they trigger.
+
+When a conditional sends, its actions go out in order 1 to 4. "Immediately" and "After delay"
+are sent for either outcome; the "if True" and "if False" versions only for that outcome.
+
+### 4.6 Delays
+
+- A conditional has one delay. It starts when the conditional sends and has a delayed action
+  for that outcome. The delayed events go out when it ends.
+- Triggered again while running: *Retriggerable Yes* starts the time over; *No* lets it run
+  on. (RR)
+- **A running delay is cancelled** when the value that started it changes (RR), or when an
+  earlier conditional in the group takes over (ours). A delay started by a `=> change`
+  function isn't cancelled by value, because that value lasts for only one event.
+- Resolution is 1 ms (the Tower rounds to 8 ms). Delays aren't kept through a power cut.
+
+### 4.7 Send then Send Next
+
+This is Signal LCC's route option, for more than four events (RR). The conditional sends, then
+the next one in the group sends as if it were true, without looking at its own function. That
+one's *Action when True* decides whether to stop, continue or chain again.
+
+- A chain ends at the group's `Last` (ours).
+- If the first one sends nothing because its outcome still stands, neither does the rest.
+- For §4.4's check of earlier conditionals, what counts is whether the chain's end exits.
+- When the first one's value changes, delays running in the chained ones are cancelled.
+
+**Set the chained conditionals to `V1 only` with blank events, not `null`.** When the route's
+first conditional goes false, the group goes on to the next one. A `null` there is true, so it
+would send its events at the wrong time (test 11b).
+
+### 4.8 The node's own events
+
+An event the node sends also goes back through §4.2, so one conditional can trigger another.
+The LCC library never returns a node's own events to it (§9), so the engine does this itself.
+Returned events wait their turn behind events already queued.
+
+### 4.9 Loop protection
+
+Conditionals that trigger each other can loop forever. Two limits apply (ours):
+
+| Limit | What happens |
+|---|---|
+| A chain of 64 returned events from one starting event | The last event is sent on the bus but not returned. The status page names the conditional |
+| 50 sends in one second by one conditional | That conditional is paused for 5 seconds. The status page names it |
+
+The second limit catches loops through a delay or another node. The second begins at the first
+send. While paused, the conditional sends nothing and its delay is cancelled. What it would have
+sent isn't kept, so a loop stays stopped. After the pause, its next trigger sends as usual. The
+rest of its group carries on throughout. All these numbers are constants in the engine.
+
+### 4.10 Differences a Tower or Signal user would notice
+
+| Point | Tower / Signal LCC | Here |
+|---|---|---|
+| Number of conditionals | 32 | 64 or 128 |
+| `null` at the end of a mast | The Tower manual warns it can repeat the default aspect for unrelated events | Sent only when the aspect changes |
+| First "clear" after a new setup | By the manuals, no change, so nothing is sent | Counts as a change, so the signal gets its first aspect |
+| After power-up | Uses remembered states | Also asks the layout for current states (§6) |
+| `V1 only`, `V2 only`, "if True" / "if False" actions | In the Tower manual only | Included |
+| Send then Send Next | In the Signal manual only | Included |
+
+The Tower and Signal columns are from the manuals. None of it was tested on those nodes.
+
+## 5. Additions
+
+### 5.1 More variable sources
+
+| Source | True when | Number is |
+|---|---|---|
+| `32` Line | the I/O line is on | line 1–16 |
+| `33` Conditional | that conditional's value is true | conditional 1–128 |
+| `34` Clock time | the fast clock is inside that time span | clock time 1–8 |
+| `35` Started | startup has finished (§6). It never goes false | not used |
+
+- **Conditional** builds three-input logic without spending events or bus traffic (test 15).
+  A `=> change` conditional can't be used this way, because its value lasts for one event.
+- **Clock time** needs its own source. On a node that uses the library's fast clock, clock
+  events never reach the normal event callback (§9), so pasting a clock event ID into a
+  variable does nothing. The value follows the node's own copy of the clock, so it is also
+  right after the clock is set or jumps.
+- The *Clock* setting picks the clock: `0` none, `1` the default fast clock, `2` the real-time
+  clock, `3` and `4` the two alternate clocks.
+- A clock time may cross midnight: from 22:00 until 06:00 works. "Until" is not included.
+
+### 5.2 Lines
+
+Each line has a function: `0` unused, `1` input on when low (with pull-up), `2` input on when
+high, `3` output high when on, `4` output low when on.
+
+- An input sends its On and Off events when it changes, after its debounce time.
+- An output follows its On and Off events, including ones sent by this node's conditionals.
+- Time is in units of 10 ms: the debounce for an input (default 3, so 30 ms), or the pulse
+  length for an output (default 0, which holds until Off).
+
+### 5.3 Track circuits
+
+A track circuit is eight consecutive events, one per speed, in the order of §4.1.
+
+- **Received** (8): paste the sending circuit's Stop event into *Link*. Speeds 1–7 are the next
+  seven event IDs.
+- **Sent** (8): a list of this node's own eight events per circuit, named by speed, to copy
+  into conditional actions. The engine doesn't treat them specially.
+
+## 6. Startup
+
+The node remembers every variable, outcome and track circuit speed through a power cut (§8.3).
+Remembered states can be wrong if a train moved or a turnout was thrown meanwhile, so the
+node can also ask.
+
+| At Startup | What it does |
+|---|---|
+| `0` Remember only | Restores states and sends nothing |
+| `1` Ask the layout (default) | Restores, asks, then evaluates the groups whose variables changed |
+| `2` Ask, then repeat | As `1`, then sends every outcome that still stands and hasn't been sent since power-up |
+
+How asking works:
+1. After login, send Identify Producer for each event the variables watch, 10 ms apart.
+2. A reply of Producer Identified **Valid** updates the variables without evaluating anything.
+   Replies of Invalid or Unknown are ignored. The first reading of each line and clock time is
+   treated like a reply. An event that really happened is handled as usual.
+3. After the wait time (default 3 seconds past the last question), evaluate once. Every variable
+   that changed has fired, unless its Trigger is None. *On Matching Event* also fires only if the
+   variable changed. The `=> change` and `V1 AND then V2` functions don't trigger here, because
+   they describe a moment, not a state.
+4. From then on, Producer Identified replies are ignored. Any tool can cause them at any time,
+   and they don't mean something happened.
+5. Last, `Started` becomes true.
+
+Option `2` helps when signals lose their aspect with the power. **It can also throw turnouts**,
+because a route set yesterday may still stand. That is why it isn't the default.
+
+While running, the node reports its events as Valid when they match a variable's state or a
+standing outcome, so other nodes can ask it the same question.
+
+## 7. Settings layout
+
+All settings are in space 253 (0xFD). The first 32 KB is **the same on every chip size**, so a
+bigger chip adds settings and moves none.
+
+### 7.1 Map
+
+| Start | Bytes | Contents |
+|---|---|---|
+| 0 | 127 | Node name (63) and description (64) |
+| 127 | 1 | Reset Control, as on the other nodes |
+| 128 | 16 | Logic settings: At Startup (1), Wait for Answers in seconds (1), Clock (1), spare (13) |
+| 144 | 192 | Track circuits received: 8 × 24. Description (16), Link (8) |
+| 336 | 640 | Track circuits sent: 8 × 80. Description (16), eight events (64) |
+| 976 | 192 | Clock times: 8 × 24. Description (16), from hour, from minute, until hour, until minute (4), spare (4) |
+| 1168 | 640 | Lines: 16 × 40. Description (16), Function (1), Time (2), spare (5), On event (8), Off event (8) |
+| 1808 | 240 | Spare |
+| 2048 | 7,424 | **Conditionals 1–64:** 64 × 116 |
+| 9472 | 22,544 | Reserved for EventScript (its 16-byte header and 8 × 2,816-byte slots) |
+| 32016 | 112 | Spare |
+| 32128 | 512 | Saved states: 4 × 128 (§8.3). Not in the CDI |
+| 32640 | 64 | Spare |
+| 32704 | 64 | Protected region on a **32 KB** chip; unused on a 64 KB chip |
+| *64 KB chips only:* | | |
+| 32768 | 7,424 | **Conditionals 65–128:** 64 × 116 |
+| 40192 | 25,280 | Spare, enough for 8 more script slots (22,528) |
+| 65472 | 64 | Protected region |
+
+The two conditional blocks are one table to the engine. A group may run from 64 into 65.
+
+### 7.2 One conditional (116 bytes)
+
+| Offset | Bytes | Setting |
+|---|---|---|
+| 0 | 32 | Description |
+| 32 | 1 | Group Function |
+| 33 | 20 | Variable 1: Trigger (1), Source (1), Track Speed (1), Number (1), true event (8), false event (8) |
+| 53 | 1 | Logic Function |
+| 54 | 20 | Variable 2, the same |
+| 74 | 1 | Action when True |
+| 75 | 1 | Action when False |
+| 76 | 2 | Delay Time |
+| 78 | 1 | Delay Units |
+| 79 | 1 | Retriggerable |
+| 80 | 36 | Actions 1–4: Send (1) and Event (8) each |
+
+### 7.3 Default event IDs
+
+Each event setting starts with its own unused ID: the node ID followed by a fixed number.
+Fixed numbers mean the 64 KB layout never renumbers the first 64 conditionals.
+
+| Number | Setting |
+|---|---|
+| 0x0100 + (line − 1) × 2 | Line On; Off is the next one |
+| 0x0200 + (circuit − 1) × 8 + speed | Track circuits sent |
+| 0x1000 + (conditional − 1) × 8 + n | n = 0–3: V1 true, V1 false, V2 true, V2 false; n = 4–7: actions 1–4 |
+| blank | Track circuits received: Link |
+
+### 7.4 Live status
+
+Read-only, served from memory, in **space 253 starting at 1,048,576 (0x100000)**. That is above
+the largest chip, so it can't collide with settings. A separate space would be tidier, but the
+library rejects every space number it doesn't know (§9).
+
+| Offset | Bytes | Engine |
+|---|---|---|
+| 0 | 1 | State: `0` starting, `1` asking the layout, `2` running, `3` stopped, settings unreadable |
+| 1 | 1 | Conditionals in use |
+| 2 | 2 | Events consumed |
+| 4 | 2 | Events produced |
+| 6 | 2 | Events that did not fit (§9) |
+| 8 | 2 | Events lost because a queue was full |
+| 10 | 1 | Last conditional stopped by the chain limit, 0 = none |
+| 11 | 1 | Last conditional paused by the rate limit, 0 = none |
+| 12 | 2 | Fast clock hour and minute, 255 = not known |
+| 14 | 1 | Failed state saves |
+| 15 | 1 | Settings chip size in KB |
+| 16 | 8 | Last event handled |
+| 24 | 8 | Spare |
+
+Then 8 bytes for each conditional: V1 (1), V2 (1), value (1), outcome standing (1), delay left in
+ms (4). The first four read `0` false, `1` true, `2` unknown or none.
+
+### 7.5 Notes for the CDI and firmware
+
+- Names in `CDI.xml` follow §4.1, which follows the manuals' wording.
+- Set `address_space_config_memory.highest_address` to the end of the live status. It is
+  `I2C_DEVICESIZE - 1` on the other nodes, and the library refuses reads above it.
+- The node's write function must refuse anything past the last setting, including the saved
+  states, the protected region and the live status. The library's own check no longer does.
+- `cdi_layout.h`'s `CDI_SPACE_253_END` becomes the end of the live status, so it can't be used
+  for the Standard's §7 check. Check each segment's own `_END` instead.
+- The engine reads a value that a setting doesn't have, such as 255 from an erased chip, as that
+  setting's default. So an erased conditional is Blocked.
+- The 64 KB build has one more segment, and 128 rather than 64 status entries. Keep one
+  `CDI.xml` per chip size, both generated from one source.
+- Settings take effect when JMRI sends Update Complete, or 3 seconds after the last write.
+  Only conditionals that changed lose their states and delays.
+
+## 8. Storage: EEPROM and FRAM
+
+### 8.1 Which chip
+
+IC5 is an 8-pin, 3.9 mm wide I²C part, and the chips below share its pinout.
+
+| Chip | Type | Size | Supply | Rated writes | Wait after a write | Fits |
+|---|---|---|---|---|---|---|
+| 24LC256 | EEPROM | 32 KB | 2.5–5.5 V | over 1 million per 64-byte page | 5 ms max | Fitted today |
+| 24LC512 | EEPROM | 64 KB | 2.5–5.5 V | over 1 million per 128-byte page | 5 ms max | Yes, all v3.x boards |
+| MB85RC256V | FRAM | 32 KB | 2.7–5.5 V | 10¹² per byte | none | Yes, all v3.x boards |
+| MB85RC512T ¹ | FRAM | 64 KB | 1.8–**3.6 V** | 10¹³ per byte | none | 3.3 V only |
+| 24LC1025 | EEPROM | 128 KB | 2.5–5.5 V | over 1 million per 128-byte page | 3 ms typical | Needs driver work and JP6 closed |
+| MB85RC1MT | FRAM | 128 KB | 1.8–**3.6 V** | 10¹³ per byte | none | 3.3 V only; needs driver work |
+| FM24V10 | FRAM | 128 KB | 2.0–**3.6 V** | 10¹⁴ | none | 3.3 V only; needs driver work |
+
+¹ From Fujitsu's product listing; its datasheet wasn't available. Check it before ordering.
+
+Order the narrow version: Microchip's `/SN` (3.9 mm), not `/SM` (5.28 mm). Fujitsu also sells the
+MB85RC256V in a wider 208 mil package; the one to buy is 150 mil.
+
+> **Check J16 before fitting a 3.6 V part.** The v3.0 and Lite boards and the 1206 version of
+> v3.1 have a "NVM Power Sel" jumper (J16) that can put 5 V on IC5. That is above a
+> 3.6 V chip's absolute maximum and can destroy it. Set J16 to 3.3 V first. The 0805 version of v3.1 has no J16 and is always 3.3 V.
+
+**Recommendation:** build for 32 KB first, since every board has it. Fit a 24LC512 when a layout
+needs more than 64 conditionals. 64 KB is the most that today's drivers can address.
+
+**128 KB** isn't planned. These chips answer as two 64 KB halves at two I²C addresses, and not
+the same two: the 24LC1025 uses 0x50 and 0x54, the two FRAMs use 0x50 and 0x51. The FRAM
+library has a class for its kind (`FRAM32`). The EEPROM library stops at 64 KB.
+
+### 8.2 Changing the chip
+
+1. Save the node's settings to a file from JMRI.
+2. Fit the chip, set `I2C_DEVICESIZE` (32768 or 65536) and `EXTERNAL_EEPROM` or `EXTERNAL_FRAM`
+   in `BoardSettings.h`, and build.
+3. **Give the node its ID again** with the `N` and `Y` serial commands. The ID is stored at the top
+   of the chip, so a new chip has none, and one moved to the other build size isn't found.
+4. Restore the settings from the file. With the same node ID, all event IDs stay the same.
+
+Step 4 relies on JMRI matching settings by name; try it on the bench before relying on it.
+
+**The firmware must check the chip size at boot.** A 64 KB build on a 32 KB chip doesn't fail: the
+chip ignores the top address bit, so conditional 65 silently overwrites the node name. The check:
+read addresses 32767 and 65535, write a different value to 32767, and read 65535 again. If that
+changed too, the chip is 32 KB. Put the old value back. Both bytes are unused in this layout. On
+a mismatch, stop the engine, refuse settings writes and say so on the console and status page.
+
+### 8.3 Saving states
+
+Two kinds of data share the chip, with very different needs:
+
+| Data | Changes | Size |
+|---|---|---|
+| Settings | Only when someone edits them | 9.5 KB, or 17 KB with 128 conditionals |
+| States | With every train movement | 128 bytes |
+
+One state record is 128 bytes and covers 128 conditionals on any chip: sequence number (4),
+variables at 2 bits each (64), outcomes at 2 bits each (32), track circuit speeds (8), spare
+(16), CRC (4). The node writes the four records in turn and at boot uses the newest one with a
+good CRC, so a power cut during a write loses only that write.
+
+The two-bit codes are `0` false, `1` true and `2` unknown or none. Code `3` is also true, with one
+more fact: for Variable 2 of `V1 AND then V2`, that V1 was true first; for an outcome, that it came
+from the chain above (§4.7). An outcome is restored only if the value behind it still holds. The
+firmware saves only when no events are waiting in the engine's queue.
+
+| | EEPROM | FRAM |
+|---|---|---|
+| When to save | 3 s after the last change, at most 10 s after the first | Right after the change, at most every 100 ms |
+| Lost in a power cut | Up to 10 s of changes | Up to 100 ms |
+| Life, if states never stop changing | About 11,000 hours | No practical limit |
+
+The EEPROM life is 1 million writes × 4 records × 10 seconds. At 10 hours a week of nonstop
+changes, that is about 20 years. Four records are used because a chip wears a whole page on
+every write, even a partial one, and 128 bytes is the larger page size.
+
+### 8.4 Where FRAM is useful
+
+**Useful:**
+- **Saved states.** They're current to within 100 ms of a power cut instead of 10 s. This matters
+  most for events nobody can be asked about after a restart, such as a push button or a
+  train's direction. Detectors and turnouts that answer §6's questions recover without FRAM.
+- **EventScript's retained variables,** later: counters, train counts and timers that change often.
+- **Delays that survive a power cut,** if ever wanted. Saving the time left every second would wear
+  out an EEPROM and means nothing to FRAM.
+- **Shorter stalls.** The main loop doesn't wait 5 ms or more for each page.
+
+**Not useful:**
+- **Settings and script text.** They're written by hand, a few times a day at most.
+- **Boot time.** Reading is limited by the I²C speed, the same for both.
+
+**So:** start with EEPROM and "Ask the layout". Fit FRAM to a node whose logic depends on
+buttons or sequences, or once EventScript keeps counters. The v3.1 schematic notes that FRAM
+costs more.
+
+### 8.5 Driver work this needs
+
+| Work | Why | Phase |
+|---|---|---|
+| Remove the 10 ms wait on **reads** | Only EEPROM writes need one. Loading 9.5 KB takes about 2.4 s with it, and a full 64 KB about 16 s | L2 |
+| Run I²C at 400 kHz | The nodes use the default 100 kHz. With no read wait, 9.5 KB then loads in about 0.25 s, and 64 KB in under 2 s | L2 |
+| Load script text only when it's compiled | Keeps boot short | with EventScript |
+| Chip size check (§8.2) | Prevents silent overwriting | L2 |
+| Report FRAM failures | With the Tillaart library, the driver's FRAM branch reports success even if the chip is missing | L4 |
+| No write wait on FRAM | The helper waits 10 ms on every write, whatever the chip | L4 |
+
+**Check 400 kHz on the bench.** The board's pull-ups (R13, R14) are 10 kΩ. Microchip's datasheet
+suggests 10 kΩ for 100 kHz and 2 kΩ for 400 kHz. If the edges are too slow, fit smaller ones
+or stay at 100 kHz, where the load takes about 1 s without the wait.
+
+**Address and write-protect pins.** Jumpers JP6 (A2), JP7 (A1), JP8 (A0) and JP9 (WP) connect those
+pins to the supply when closed. Leave all four open, except JP6 for a 24LC1025. The schematics
+show nothing holding the pins low when open. The FRAM datasheets read say the chip pulls its
+address pins down inside, but Microchip says to tie them to one side. Today's boards work, but pull-down resistors would be a
+good addition to the next board.
+
+## 9. LCC library limits the firmware must handle
+
+These come from reading the vendored OpenLcbCLib (PixelLights' copy, 2026-12). They have not been tested
+on a bench. The library is never edited in place, so fixes go upstream.
+
+| Fact | What the firmware does |
+|---|---|
+| A node never receives its own events | The engine returns them itself (§4.8) |
+| Address spaces outside a fixed list are rejected | Live status is in space 253 (§7.4) |
+| Clock events are kept from node 0's event callback when broadcast time is compiled in | Clock times use the library's clock (§5.1) |
+| The counter used to list a node's events is 8 bits, so 256 or more events would list forever | Register at most **255 consumed and 255 produced**, and report the rest on the status page |
+| The consumer callback gives only the first match | Use `on_pc_event_report`, which sees every event. The engine checks each one against every variable. Pass events that carry a payload to it as well |
+| There is no function to send Identify Producer | Use `OpenLcbApplication_send_event_with_mti()` with `MTI_PRODUCER_IDENTIFY` |
+| Sending returns false when the buffer is full | The engine keeps a queue of 128 outgoing events and retries. It counts any that don't fit |
+| Event lists are sized per node | `USER_DEFINED_NODE_BUFFER_DEPTH` 1, producer and consumer counts 255, consumer ranges 8 |
+
+Only events in use are registered, each once, however many conditionals share it. In use means
+the conditional isn't Blocked, its function uses the variable, the variable's source is its own
+events, and, for an action, Send isn't None. A received track circuit registers as one range of
+eight, or as eight single events if its link isn't a multiple of 8.
+
+64 conditionals could in theory reach 256 of each kind, though shared events make that
+unlikely. 128 could pass it, so the 8-bit counter should be fixed upstream before phase L4.
+
+## 10. Firmware structure
+
+- **The engine is written:** [`logic_engine.h`](logic_engine/logic_engine.h) and
+  [`logic_engine.c`](logic_engine/logic_engine.c) in this repo, plain C with no Arduino or LCC
+  includes. Change it here; each node that uses it gets a copy, as with `StandardVersion.h`.
+  Another node could use it later for a few local conditionals.
+- **In:** an event, a line or clock time going on or off, and the time in milliseconds.
+  **Out:** send an event, and "states changed". Output lines follow the events sent and received,
+  which is the firmware's job.
+- **Size on a Pico 2:** 5.4 KB of program and 31 KB of memory for 128 conditionals. With all 128 in
+  use, one event should take about 0.2 ms. That is worked out from the number of instructions,
+  not measured on a board.
+- **Core 0** runs it from `loop()`, a few events per pass, and never waits. Callbacks only add to
+  the queue, which holds 512. Core 1 isn't needed.
+- Everything else follows [`LCC_NODE_STANDARD.md`](LCC_NODE_STANDARD.md): file layout, watchdog,
+  deferred writes, firmware upgrade over LCC, serial commands and version fields.
+- Suggested repo `LCC_RPiPico_Logic`, SNIP model "Logic Controller".
+
+## 11. Test cases
+
+Tests 1–20 and 23 run automatically on a PC and pass:
+
+```
+py -3 logic_engine/test/run_tests.py
+```
+
+It takes about a minute and needs nothing installed beyond the arduino-pico boards package. It also
+gives random conditionals and events to the engine and to a separate model of §4 to §6
+([`logic_model.py`](logic_engine/test/logic_model.py)) and checks that both send the same events
+at the same times. They agreed on 20,000 cases. Both were written from this document, so that
+doesn't show that the document matches a real Tower or Signal LCC. None of this ran on a board.
+
+"–" means nothing is sent. `X/x` means "true event X, false event x". Unless noted, triggers are
+On Variable Change, actions are sent Immediately, Action when True is Send then Exit Group and
+Action when False is Evaluate Next.
+
+**1. Three-aspect mast.** Group: `V1 only` Bocc/Bclr → RED; `V1 only` Cocc/Cclr → YEL; `null` → GRN.
+
+| Event | Bclr | Cocc | Bocc | Cclr | Cocc | Bclr | Cclr | Cclr | unrelated |
+|---|---|---|---|---|---|---|---|---|---|
+| Sent | GRN | YEL | RED | – | – | YEL | GRN | – | – |
+
+**2. The same mast, On Matching Event.**
+
+| Event | Bocc | Bocc | Cocc | Bclr | Bclr |
+|---|---|---|---|---|---|
+| Sent | RED | RED | – | YEL | – |
+
+**3–6. Single conditionals,** V1 = A/a, V2 = B/b.
+
+| # | Function | Events → sent |
+|---|---|---|
+| 3 | AND → X | A –, B **X**, B –, b –, B **X** |
+| 4 | OR → X | A **X**, B –, a –, b –, B **X** |
+| 5 | XOR → X1 if True, X0 if False; both actions Send then Exit | A **X1**, B **X0**, a **X1**, b **X0** |
+| 6 | AND => change → X | A –, B **X**, B –, a **X**, b – |
+
+**7. Direction.** C1: A/a AND then B/b → EAST. C2: B/b AND then A/a → WEST. Both are single.
+
+| Event | A | B | a | b | B | A | b | B | b | a |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Sent | – | EAST | – | – | – | WEST | – | EAST | – | – |
+
+**8. Trigger None.** A/a AND EN/en → X, with V2's trigger None.
+A –, EN –, a –, A **X**, en –, a –, A –.
+
+**9. Delay.** `V1 only` A/a, On Matching Event, 1 s, X After delay. A at 0 ms and 600 ms: X goes out at
+1600 ms if Retriggerable, at 1000 ms if not. A at 3000 ms and a at 3500 ms: nothing is sent.
+
+**10. Crossing gate.** Three singles, each `V1 only` APP/CLR. C1 and C2 have both actions set to Send then Exit.
+- C1, 3 s: FLASH_ON Immediate if True; GATE_DOWN Delayed if True; GATE_UP Immediate if False.
+- C2, 4 s: FLASH_OFF Delayed if False.
+- C3, 30 s, On Matching Event, Retriggerable: CLR Delayed if True.
+
+| Case | Events | Sent |
+|---|---|---|
+| a. Normal | APP at 0 s, CLR at 10 s | FLASH_ON 0, GATE_DOWN 3, GATE_UP 10, FLASH_OFF 14 |
+| b. Train backs out | APP at 0 s | FLASH_ON 0, GATE_DOWN 3, CLR 30, GATE_UP 30, FLASH_OFF 34 |
+| c. Short approach | APP 0, CLR 1, APP 3, CLR 8 | FLASH_ON 0, GATE_UP 1, FLASH_ON 3, GATE_DOWN 6, GATE_UP 8, FLASH_OFF 12 |
+
+Case b works only because the node's own CLR comes back to it (§4.8).
+
+**11. Six-turnout route.** C1 Group, `V1 only` R/r, Send then Send Next → T1 T2 T3 T4. C2 Last, `V1 only`, blank
+events → T5 T6. R **T1–T6**, r –, R **T1–T6**.
+**11b.** The same with C2 set to `null`: r wrongly sends T5 and T6. This is the mistake §4.7 warns about.
+
+**12. Ladder.** Three in a group, all Send then Evaluate Next: R/r → a, b; R/r → c; S/s → d.
+R **a, b, c**; S **d**; r –; R **a, b, c**.
+
+**13. Track circuit.** Mast: Bocc/Bclr → STOP, TX+0; circuit 1 at Stop → APPROACH, TX+5; `null` → CLEAR, TX+7.
+
+| Event | RX+7 | RX+7 | RX+0 | Bocc | RX+7 | Bclr |
+|---|---|---|---|---|---|---|
+| Sent | CLEAR, TX+7 | – | APPROACH, TX+5 | STOP, TX+0 | – | CLEAR, TX+7 |
+
+**14. Loop.** C1: P/Q → Q. C2: Q/P → P. After one P from the bus, the node sends 65 events and then stops.
+The status page names the conditional.
+
+**15. Three inputs.** C1: A/a AND B/b, no actions. C2: Conditional 1 AND C/c → ALL.
+C –, A –, B **ALL**, b –, B **ALL**.
+
+**16. Enable gate.** Test 1's mast, preceded in the group by `V1 only` ON/off, True: Evaluate Next, False: Exit Group.
+Bocc –, ON **RED**, off –, Bclr –, ON **GRN**.
+
+**17. Turnout request.** AND; V1 = REQ with a blank false event, On Matching Event; V2 = CLEAR/OCC, trigger None. Both
+actions Send then Exit: THROW Immediate if True, DENY Immediate if False.
+
+| Event | CLEAR | REQ | REQ | OCC | REQ | REQ | CLEAR | REQ |
+|---|---|---|---|---|---|---|---|---|
+| Sent | – | THROW | THROW | – | DENY | DENY | – | THROW |
+
+**18. A delay lost to a takeover.** Group: Bocc/Bclr → RED; `null`, 2 s, GRN After delay.
+Bclr at 0 s, Bocc at 1 s, Bclr at 5 s: RED at 1 s and GRN at 7 s. There is no GRN at 2 s.
+
+**19. Startup,** test 1's mast, power lost after Bclr and Cocc (yellow standing).
+
+| Answers from the layout | At Startup 1 | At Startup 2 |
+|---|---|---|
+| Bclr, Cocc valid (nothing moved) | – | YEL |
+| Bocc, Cclr valid | RED | RED |
+| none, on a new node | – | – |
+
+**20. Rate limit.** `V1 only` P/p, On Matching Event, 10 ms, P After delay. One P from the bus: the node sends
+50 events and stops. The status page names the conditional. A P during the next 5 seconds does
+nothing; one after that starts the loop again.
+
+**23. Editing.** Three singles: A/a, 2 s, X After delay; B/b → Y; C/c, 2 s, Z After delay. A and C at 0 s. At
+1 s, edit the second and third. X still goes out at 2 s. The third one's delay is lost, so Z never
+goes out. Changing only a Description loses nothing.
+
+**Still to write, with the firmware or on the bench:** 21, a clock time across midnight and after the
+clock jumps; 22, lines with debounce and pulse; 24, 256 or more events; 25, a 64 KB build on a
+32 KB chip; 26, power cut during a state save; 27, a Signal LCC node on both ends of a track
+circuit.
+
+## 12. Build phases
+
+| Phase | Work | Done when |
+|---|---|---|
+| L1 | Engine in C, on a PC | **Done 2026-12-12:** tests 1–20 and 23 pass |
+| L2 | Node: 64 conditionals, CDI, states, startup, live status, registering events | A mast and a crossing gate run on the bench from JMRI |
+| L3 | Track circuits, clock times, lines | Tests 21, 22 and 27 pass |
+| L4 | 64 KB build with 128 conditionals; FRAM driver fixes | Tests 24–26 pass on each chip |
+| L5 | EventScript on the same node | Its own roadmap |
+
+## 13. Decisions
+
+The engine was built with the recommended choice for each, so these can still change. 1 to 4 are
+small changes in the engine and its tests; 5 to 7 only matter from phase L2 on.
+
+1. **Default startup:** ask the layout, don't repeat (§6).
+2. **An unchanged outcome isn't sent again,** for single conditionals as well as masts (§4.5).
+3. **The first event counts as a change** even when it says "false" (§4.2).
+4. **An exiting false conditional blocks the ones below it** (§4.4).
+5. **Lines are part of this node.** Dropping them makes it logic only and saves phase L3 work; their
+   space would stay spare.
+6. **32 KB first,** 64 KB in phase L4, 128 KB not planned (§8.1).
+7. **Name:** `LCC_RPiPico_Logic`.
+
+Two points would be worth asking RR-CirKits or the LCC users group, because the manuals are unclear:
+whether a *single* `V1 OR V2` sends again when the second variable also becomes true, and what
+the Tower does after "Evaluate Next" with a conditional that the event didn't trigger.
+
+## 14. Notes for EventScript
+
+Found while writing this; the EventScript documents haven't been changed.
+
+- **Status space 0x50 won't work** with the library as it is (§9). It needs an upstream change or the
+  approach in §7.4.
+- **A script's own events don't come back** from the library. The language spec's §5.4 and the examples
+  assume they do, so the engine must return them, with loop protection.
+- **Scripts and conditionals would share one queue,** so they can trigger each other.
+- **The region here starts at 9472,** not the CDI sketch's example base of 4096.
+- **Chip sizes:** retained variables are where FRAM helps most (§8.4).
+
+## 15. Sources
+
+- *Signal LCC Manual*, RR-CirKits, rev e, January 2026: logic, masts and track circuits.
+- *Tower LCC Manual*, RR-CirKits, rev f, August 2020: logic, actions and ladder groups.
+- Datasheets read: Microchip 24LC256, 24LC512, 24LC1025; Fujitsu MB85RC256V, MB85RC1MT; Cypress FM24V10.
+- Board netlists exported 2026-12-12 from the KiCad projects: v3.1 (0805 and 1206), v3.0D, v3.0B and
+  Lite v3B.
+- Layouts in §7.1 and §7.2 were checked with `cdi_to_c_array.py --layout`.
