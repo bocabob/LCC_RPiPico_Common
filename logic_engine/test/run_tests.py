@@ -32,10 +32,12 @@ def find_compiler():
     sys.exit('No RISC-V compiler found. Install the arduino-pico boards package (SETUP_FOR_CLAUDE.md).')
 
 
-def build(compiler, source, folder):
-    """Any undefined behavior in the C code, such as an index out of range, stops the program."""
-    program = os.path.join(folder, source.replace('.c', '.elf'))
-    files = [os.path.join(HERE, name) for name in (source, '../logic_engine.c', 'rv32_start.c')]
+def build(compiler, files, folder):
+    """Any undefined behavior in the C code, such as an index out of range, stops the program.
+
+    LCC_RPiPico_Logic's tests use this too."""
+    program = os.path.join(folder, os.path.basename(files[0]).replace('.c', '.elf'))
+    files = [*files, os.path.join(HERE, 'rv32_start.c')]
     subprocess.run([compiler, '-std=c11', '-march=rv32im', '-mabi=ilp32', '-mno-relax', '-O1', '-fno-builtin',
                     '-Wall', '-Wextra', '-Wshadow', '-Werror', '-Wno-override-init',
                     '-fsanitize=undefined', '-fsanitize-trap=all',
@@ -45,12 +47,13 @@ def build(compiler, source, folder):
 
 def main():
     compiler = find_compiler()
+    engine = os.path.join(HERE, '../logic_engine.c')
     with tempfile.TemporaryDirectory() as folder:
-        code, output = rv32_run.run(build(compiler, 'test_logic_engine.c', folder))
+        code, output = rv32_run.run(build(compiler, [os.path.join(HERE, 'test_logic_engine.c'), engine], folder))
         print(output.decode(), end='')
         cases = int(sys.argv[1]) if len(sys.argv) > 1 else compare_random.CASES
         if cases:
-            code |= compare_random.compare(build(compiler, 'replay.c', folder), cases)
+            code |= compare_random.compare(build(compiler, [os.path.join(HERE, 'replay.c'), engine], folder), cases)
     print('PASSED' if code == 0 else 'FAILED')
     return code
 

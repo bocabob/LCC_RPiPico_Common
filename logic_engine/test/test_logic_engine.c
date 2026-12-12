@@ -823,6 +823,45 @@ static void testQueues(void)
     check("on time", "X");
 }
 
+static void testForTheNode(void)
+{
+    newTest("Which variables a function uses");
+    static const uint8_t uses[] = { 3, 3, 3, 3, 3, 3, 1, 2, 0 };    /* 1: V1, 2: V2 */
+    for (uint8_t f = LOGIC_AND; f <= LOGIC_NULL; f++)
+        for (int v = 0; v < 2; v++)
+            checkThat("uses", LogicEngine_usesVariable(&(LogicConditional){ .function = f }, v) == (uses[f] >> v & 1));
+
+    newTest("Actions that stand");
+    ADD(GROUP, .v1 = { "A", "a" }, .whenFalse = LOGIC_SEND_EVALUATE, .delay = 100,
+        SEND({ LOGIC_IMMEDIATE_IF_TRUE, "X" }, { LOGIC_DELAYED_IF_TRUE, "Y" }, { LOGIC_IMMEDIATE_IF_FALSE, "Z" },
+             { LOGIC_DONT_SEND, "W" }));
+    ADD(.v1 = { "B", "b" }, SEND(NOW("V")));
+    begin();
+    #define STANDING(a1, a2, a3, b1)                                                                          \
+        checkThat("standing", LogicEngine_actionStands(&engine, 0, 0) == a1 && LogicEngine_actionStands(&engine, 0, 1) == a2 \
+                                  && LogicEngine_actionStands(&engine, 0, 2) == a3 && !LogicEngine_actionStands(&engine, 0, 3) \
+                                  && LogicEngine_actionStands(&engine, 1, 0) == b1)
+    STANDING(false, false, false, false);
+    play("a:Z B:V");
+    STANDING(false, false, true, true);
+    play("A:X");                        /* it exits, so the second one's outcome ends */
+    STANDING(true, false, false, false);
+    play("100:Y@100");                  /* a delayed action counts once it has gone out */
+    STANDING(true, true, false, false);
+    checkThat("out of range", !LogicEngine_actionStands(&engine, 2, 0) && !LogicEngine_actionStands(&engine, 0, 4));
+
+    newTest("Whether a run did anything");
+    ADD(.v1 = { "A", "a" }, .delay = 100, SEND(LATER("X")));
+    begin();
+    checkThat("nothing to do", !LogicEngine_run(&engine, 1, 10));
+    LogicEngine_event(&engine, eventId("A"));
+    checkThat("no work allowed", !LogicEngine_run(&engine, 1, 0));
+    checkThat("an event", LogicEngine_run(&engine, 1, 10));
+    checkThat("the delay runs", !LogicEngine_run(&engine, 50, 10));
+    checkThat("the delay ends", LogicEngine_run(&engine, 101, 10));
+    check("the delay", "X");
+}
+
 int main(void)
 {
     tests1to8();
@@ -837,6 +876,7 @@ int main(void)
     testSources();
     testStartup();
     testQueues();
+    testForTheNode();
 
     printNumber((unsigned long)checks);
     print(" checks, ");

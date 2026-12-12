@@ -701,8 +701,9 @@ void LogicEngine_input(LogicEngine *engine, uint8_t source, uint8_t number, bool
     queueItem(engine, (LogicItem){ .source = source, .number = number, .on = on, .quiet = true });
 }
 
-void LogicEngine_run(LogicEngine *engine, uint32_t now, uint16_t most)
+bool LogicEngine_run(LogicEngine *engine, uint32_t now, uint16_t most)
 {
+    bool worked = false;
     engine->clock += (uint32_t)(now - engine->lastNow);
     engine->lastNow = now;
 
@@ -716,9 +717,10 @@ void LogicEngine_run(LogicEngine *engine, uint32_t now, uint16_t most)
         engine->behind = engine->queueCount || startStep || delayIsDue(engine);
         if (!engine->behind) {
             engine->time = engine->clock;
-            return;
+            return worked;
         }
-        if (most-- == 0) return;
+        if (most-- == 0) return worked;
+        worked = true;
 
         if (engine->queueCount) {
             const LogicItem item = engine->queue[engine->queueFirst];
@@ -748,4 +750,19 @@ LogicStatus LogicEngine_status(const LogicEngine *engine, uint8_t index)
     if (state->delayRunning && state->delayDue > engine->clock)
         status.delayLeftMs = (uint32_t)(state->delayDue - engine->clock);
     return status;
+}
+
+bool LogicEngine_usesVariable(const LogicConditional *conditional, int v)
+{
+    return usesVariable(conditional, v);
+}
+
+bool LogicEngine_actionStands(const LogicEngine *engine, uint8_t index, uint8_t a)
+{
+    if (index >= engine->count || a >= 4) return false;
+    const LogicState *state = &engine->state[index];
+    const uint8_t send = engine->conditional[index].action[a].send;
+    if (state->outcome == LOGIC_NONE) return false;
+    const bool outcome = state->outcome == LOGIC_TRUE;
+    return isImmediate(send, outcome) || (isDelayed(send, outcome) && !state->delayRunning);
 }

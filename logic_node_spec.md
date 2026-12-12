@@ -1,11 +1,12 @@
-# LCC Logic Node Specification: v0.2 (draft, 2026-12-12)
+# LCC Logic Node Specification: v0.3 (draft, 2026-12-12)
 
 One LCC node that holds a layout's logic. It runs the conditionals that Tower LCC and
 Signal LCC users already know, with more of them and a few additions. EventScript can join
 it later on the same node without moving anything (§14).
 
-**Status:** the engine that runs the conditionals is written and tested on a PC (phase L1, §10 to
-§12). There is no node firmware yet, and nothing has run on a board. §13 lists the choices made.
+**Status:** the engine (phase L1) and the node's firmware (phase L2) are written and pass their tests on a
+PC. **Nothing has run on a board yet.** The firmware is in the sibling folder `LCC_RPiPico_Logic`, and
+its README has the bench steps. §13 lists the choices made.
 
 **Credit:** the conditional model, its terms and its setting names come from the Tower LCC
 and Signal LCC manuals by RR-CirKits, Inc. (Dick Bronson). This is an independent
@@ -304,7 +305,7 @@ bigger chip adds settings and moves none.
 | Start | Bytes | Contents |
 |---|---|---|
 | 0 | 127 | Node name (63) and description (64) |
-| 127 | 1 | Reset Control, as on the other nodes |
+| 127 | 1 | Reset Control: 238 normal, 255 write the factory defaults at the next start |
 | 128 | 16 | Logic settings: At Startup (1), Wait for Answers in seconds (1), Clock (1), spare (13) |
 | 144 | 192 | Track circuits received: 8 × 24. Description (16), Link (8) |
 | 336 | 640 | Track circuits sent: 8 × 80. Description (16), eight events (64) |
@@ -323,6 +324,9 @@ bigger chip adds settings and moves none.
 | 65472 | 64 | Protected region |
 
 The two conditional blocks are one table to the engine. A group may run from 64 into 65.
+
+`CDI.xml` leaves out Clock, the clock times and the lines until phase L3 makes them work. Their
+defaults are already written to the chip, so adding them later moves and resets nothing.
 
 ### 7.2 One conditional (116 bytes)
 
@@ -383,7 +387,9 @@ ms (4). The first four read `0` false, `1` true, `2` unknown or none.
 - Set `address_space_config_memory.highest_address` to the end of the live status. It is
   `I2C_DEVICESIZE - 1` on the other nodes, and the library refuses reads above it.
 - The node's write function must refuse anything past the last setting, including the saved
-  states, the protected region and the live status. The library's own check no longer does.
+  states, the protected region and the live status. The library's own check no longer does. The
+  firmware refuses reads between the settings and the live status too.
+- Reset Control works on this node. The other nodes store the setting but never act on it.
 - `cdi_layout.h`'s `CDI_SPACE_253_END` becomes the end of the live status, so it can't be used
   for the Standard's §7 check. Check each segment's own `_END` instead.
 - The engine reads a value that a setting doesn't have, such as 255 from an erased chip, as that
@@ -391,7 +397,8 @@ ms (4). The first four read `0` false, `1` true, `2` unknown or none.
 - The 64 KB build has one more segment, and 128 rather than 64 status entries. Keep one
   `CDI.xml` per chip size, both generated from one source.
 - Settings take effect when JMRI sends Update Complete, or 3 seconds after the last write.
-  Only conditionals that changed lose their states and delays.
+  Only conditionals that changed lose their states and delays. Events that the change brought into
+  use are then announced, 10 ms apart.
 
 ## 8. Storage: EEPROM and FRAM
 
@@ -436,11 +443,13 @@ library has a class for its kind (`FRAM32`). The EEPROM library stops at 64 KB.
 
 Step 4 relies on JMRI matching settings by name; try it on the bench before relying on it.
 
-**The firmware must check the chip size at boot.** A 64 KB build on a 32 KB chip doesn't fail: the
-chip ignores the top address bit, so conditional 65 silently overwrites the node name. The check:
-read addresses 32767 and 65535, write a different value to 32767, and read 65535 again. If that
-changed too, the chip is 32 KB. Put the old value back. Both bytes are unused in this layout. On
-a mismatch, stop the engine, refuse settings writes and say so on the console and status page.
+**The firmware checks the chip size at boot.** A 64 KB build on a 32 KB chip doesn't fail: the
+chip ignores the top address bit, so conditional 65 silently overwrites the node name. The check
+reads the last byte of the expected size and the last byte of its first half. If they're equal, it
+writes a different value to the last byte, reads the other again and puts the old value back. If the
+other changed too, the chip is too small. Only the last byte is ever written, and this layout
+doesn't use it. If the chip is too small or doesn't answer, the engine stays stopped, settings writes
+are refused, and the console and status page say so.
 
 ### 8.3 Saving states
 
@@ -458,8 +467,12 @@ good CRC, so a power cut during a write loses only that write.
 
 The two-bit codes are `0` false, `1` true and `2` unknown or none. Code `3` is also true, with one
 more fact: for Variable 2 of `V1 AND then V2`, that V1 was true first; for an outcome, that it came
-from the chain above (§4.7). An outcome is restored only if the value behind it still holds. The
-firmware saves only when no events are waiting in the engine's queue.
+from the chain above (§4.7). An outcome is restored only if the value behind it still holds.
+
+**When not to save.** The firmware saves only when no events are waiting in the engine's queue, and
+never before startup (§6) is finished. The answers from the layout change variables before anything is
+evaluated. If those variables were saved and the power failed again, the same answers would no
+longer count as a change, and the mast would keep the wrong aspect.
 
 | | EEPROM | FRAM |
 |---|---|---|
@@ -469,7 +482,8 @@ firmware saves only when no events are waiting in the engine's queue.
 
 The EEPROM life is 1 million writes × 4 records × 10 seconds. At 10 hours a week of nonstop
 changes, that is about 20 years. Four records are used because a chip wears a whole page on
-every write, even a partial one, and 128 bytes is the larger page size.
+every write, even a partial one, and 128 bytes is the larger page size. The figure also needs each
+64-byte page to be written in one go (§8.5).
 
 ### 8.4 Where FRAM is useful
 
@@ -494,10 +508,11 @@ costs more.
 
 | Work | Why | Phase |
 |---|---|---|
-| Remove the 10 ms wait on **reads** | Only EEPROM writes need one. Loading 9.5 KB takes about 2.4 s with it, and a full 64 KB about 16 s | L2 |
-| Run I²C at 400 kHz | The nodes use the default 100 kHz. With no read wait, 9.5 KB then loads in about 0.25 s, and 64 KB in under 2 s | L2 |
+| Remove the 10 ms wait on **reads** | Only EEPROM writes need one. Loading 9.5 KB takes about 2.4 s with it, and a full 64 KB about 16 s | L2, done |
+| Run I²C at 400 kHz | The nodes use the default 100 kHz. With no read wait, 9.5 KB then loads in about 0.25 s, and 64 KB in under 2 s | L2, done; check on the bench |
+| Chip size check (§8.2) | Prevents silent overwriting | L2, done |
+| Write whole pages | On a Pico 2 the Tillaart library cuts every write into 30-byte pieces. The chip wears a whole page for each, so a saved state would cost three times the life | L2, done for states and defaults |
 | Load script text only when it's compiled | Keeps boot short | with EventScript |
-| Chip size check (§8.2) | Prevents silent overwriting | L2 |
 | Report FRAM failures | With the Tillaart library, the driver's FRAM branch reports success even if the chip is missing | L4 |
 | No write wait on FRAM | The helper waits 10 ms on every write, whatever the chip | L4 |
 
@@ -548,10 +563,13 @@ unlikely. 128 could pass it, so the 8-bit counter should be fixed upstream befor
   use, one event should take about 0.2 ms. That is worked out from the number of instructions,
   not measured on a board.
 - **Core 0** runs it from `loop()`, a few events per pass, and never waits. Callbacks only add to
-  the queue, which holds 512. Core 1 isn't needed.
+  the queue, which holds 512. Core 1 has nothing to do but feed the watchdog.
+- **The node around it** is in `LCC_RPiPico_Logic`. `logic_node.c` there does the event lists, startup,
+  saved states and status page, in plain C too. `callbacks.cpp` connects it to the LCC library.
+- **The whole firmware on a Pico 2** takes 161 KB of program and 82 KB of memory.
 - Everything else follows [`LCC_NODE_STANDARD.md`](LCC_NODE_STANDARD.md): file layout, watchdog,
-  deferred writes, firmware upgrade over LCC, serial commands and version fields.
-- Suggested repo `LCC_RPiPico_Logic`, SNIP model "Logic Controller".
+  deferred writes, firmware upgrade over LCC, serial commands and version fields. The SNIP model is
+  "Logic Controller".
 
 ## 11. Test cases
 
@@ -665,18 +683,25 @@ nothing; one after that starts the loop again.
 1 s, edit the second and third. X still goes out at 2 s. The third one's delay is lost, so Z never
 goes out. Changing only a Description loses nothing.
 
-**Still to write, with the firmware or on the bench:** 21, a clock time across midnight and after the
-clock jumps; 22, lines with debounce and pulse; 24, 256 or more events; 25, a 64 KB build on a
-32 KB chip; 26, power cut during a state save; 27, a Signal LCC node on both ends of a track
-circuit.
+**The node's own tests** are in `LCC_RPiPico_Logic/test` and run the same way:
+
+| # | Test | On a PC |
+|---|---|---|
+| 1, 10, 19 | Mast, crossing gate and startup, from stored settings, through the LCC library and a simulated CAN bus | Passes |
+| 24 | 256 or more events | Passes for the node's lists; the library's side isn't tested |
+| 25 | A build for a bigger chip than the one fitted | Passes with a 32 KB build on a 16 KB chip |
+| 26 | Power cut during a state save | Passes, at every page |
+| 21 | A clock time across midnight and after the clock jumps | Phase L3 |
+| 22 | Lines with debounce and pulse | Phase L3 |
+| 27 | A Signal LCC node on both ends of a track circuit | Needs the bench, phase L3 |
 
 ## 12. Build phases
 
 | Phase | Work | Done when |
 |---|---|---|
 | L1 | Engine in C, on a PC | **Done 2026-12-12:** tests 1–20 and 23 pass |
-| L2 | Node: 64 conditionals, CDI, states, startup, live status, registering events | A mast and a crossing gate run on the bench from JMRI |
-| L3 | Track circuits, clock times, lines | Tests 21, 22 and 27 pass |
+| L2 | Node: 64 conditionals, track circuits, CDI, states, startup, live status, registering events | **Written 2026-12-12,** passes on a PC. Still to do: a mast and a crossing gate run on the bench from JMRI |
+| L3 | Clock times, lines, track circuits with a Signal LCC | Tests 21, 22 and 27 pass |
 | L4 | 64 KB build with 128 conditionals; FRAM driver fixes | Tests 24–26 pass on each chip |
 | L5 | EventScript on the same node | Its own roadmap |
 

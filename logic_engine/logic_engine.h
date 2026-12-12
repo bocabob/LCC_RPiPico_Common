@@ -195,10 +195,19 @@ void LogicEngine_event(LogicEngine *engine, uint64_t event);
  */
 void LogicEngine_input(LogicEngine *engine, uint8_t source, uint8_t number, bool on);
 
-/* Does the waiting work, at most "most" events and delays. now is millis(); it may wrap around. */
-void LogicEngine_run(LogicEngine *engine, uint32_t now, uint16_t most);
+/*
+ * Does the waiting work, at most "most" events and delays. now is millis(); it may wrap around.
+ * Returns whether it did any, so whether a state may have changed.
+ */
+bool LogicEngine_run(LogicEngine *engine, uint32_t now, uint16_t most);
 
 LogicStatus LogicEngine_status(const LogicEngine *engine, uint8_t index);
+
+/* For the node's lists of events. Whether the function uses variable v, 0 or 1 (4.2). */
+bool LogicEngine_usesVariable(const LogicConditional *conditional, int v);
+
+/* Whether action a, 0 to 3, was sent for the outcome that stands now (4.5, 6). */
+bool LogicEngine_actionStands(const LogicEngine *engine, uint8_t index, uint8_t a);
 
 #ifdef __cplusplus
 }
