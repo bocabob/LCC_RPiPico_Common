@@ -1,6 +1,6 @@
 # Producer Identified fix: bench check for PixelLights and Clock_Lights
 
-**Written 2026-12-12. Not run yet.** About 10 minutes per node. Do the same steps on each.
+**Written 2026-12-12. Both nodes passed it the same day: see [Results](#results).** About 10 minutes per node. Do the same steps on each.
 
 **What changed.** `Callbacks_on_consumed_event_identified()` acted on every Producer Identified message as if the
 event had been sent, whether it said Unknown, Valid or Invalid. So the lights could change whenever another node
@@ -36,6 +36,7 @@ Load the new build (IDE upload, Flash Size "4MB (Sketch: 2MB, FS: 2MB)"), then t
 3. [ ] **Effects Toggle** and **Dimmer Toggle:** the same three each. **Expected:** the same, nothing changes.
 4. [ ] **All Off:** Unknown, then Invalid. **Expected:** the string stays on. Then Valid. **Expected:** it goes off.
 5. [ ] **All On:** Unknown, then Invalid. **Expected:** the string stays off. Then Valid. **Expected:** it comes on.
+   The console shows only ` String =0` and a `0` here, with no `A On ...`: All On never prints that line.
 
 ## 3. The real events still work
 
@@ -60,7 +61,36 @@ Skip step 9 if Roundhouse isn't handy: steps 2-5 send the same messages.
 
 | | PixelLights | Clock_Lights |
 |---|---|---|
-| 1 (the fault, old firmware) | | |
-| 2-5 (Producer Identified) | | |
-| 6-7 (real events) | | |
-| 8-9 (a real Identify) | | |
+| 1 (the fault, old firmware) | seen 2026-12-12 | not reported |
+| 2-5 (Producer Identified) | passed 2026-12-12 | passed 2026-12-12 |
+| 6-7 (real events) | passed 2026-12-12 | passed 2026-12-12 |
+| 8-9 (a real Identify) | passed 2026-12-12 | 8 passed 2026-12-12; 9 (optional) not reported |
+
+**PixelLights (`05.01.01.01.94.0F`), step 1, 2026-12-12 (the user), old firmware: the fault is real.** Producer Identified
+Unknown for String 1's All Toggle (`...94.0F.00.10`), sent twice, turned the string off and then on:
+
+```
+Rx: :X19547E6FN05010101940F0010;
+ String =0
+A Off ...
+Rx: :X19547E6FN05010101940F0010;
+ String =0
+0A On ...
+```
+
+**PixelLights, steps 2-5, 2026-12-12 (the user), new firmware: passed.** The lights did as expected in every
+case (the user), and the console agrees. The order was Unknown, Valid,
+Invalid for the toggles, and Unknown, Invalid, Valid for All Off and All On:
+
+| String 1's event | Unknown `19547` | Invalid `19545` | Valid `19544` |
+|---|---|---|---|
+| All Toggle `...00.10` | nothing | nothing | nothing |
+| Effects Toggle `...00.13` | nothing | nothing | nothing |
+| Dimmer Toggle `...00.14` | nothing | nothing | nothing |
+| All Off `...00.0F` | nothing | nothing | ` String =0`, `A Off ...` |
+| All On `...00.0E` | nothing | nothing | ` String =0`, `0` |
+
+**PixelLights, steps 6-9, 2026-12-12 (the user), new firmware: passed as expected.** PixelLights is done.
+
+**Clock_Lights, steps 2-8, 2026-12-12 (the user), new firmware: passed.** Steps 1 and 9, both optional here, were not
+reported: the code is the same as PixelLights', which passed them.
