@@ -120,8 +120,8 @@ node.
 
 [`logic_engine/`](logic_engine/) holds the part that runs the conditionals, in plain C, with tests
 that run on a PC: `py -3 logic_engine/test/run_tests.py`. The node's firmware is in the sibling
-repo `LCC_RPiPico_Logic`, which keeps a copy of these two files. It passes its PC tests and
-hasn't run on a board yet.
+repo `LCC_RPiPico_Logic`, which keeps a copy of these two files. Its bench test passed on 2026-12-13,
+with a signal mast and a crossing gate set up and run from JMRI.
 
 ## How the two relate
 

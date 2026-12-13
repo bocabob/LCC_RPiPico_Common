@@ -4,9 +4,10 @@ One LCC node that holds a layout's logic. It runs the conditionals that Tower LC
 Signal LCC users already know, with more of them and a few additions. EventScript can join
 it later on the same node without moving anything (§14).
 
-**Status:** the engine (phase L1) and the node's firmware (phase L2) are written and pass their tests on a
-PC. **Nothing has run on a board yet.** The firmware is in the sibling folder `LCC_RPiPico_Logic`, and
-its README has the bench steps. §13 lists the choices made.
+**Status:** the engine (phase L1) and the node's firmware (phase L2) are done. On 2026-12-13 its whole
+bench test passed on one board: a mast and a crossing gate ran from JMRI, their states came back after a
+power cut, and the buttons, the watchdog and the upgrade over LCC worked. The firmware is in the sibling
+folder `LCC_RPiPico_Logic`, and its README has the bench steps. §13 lists the choices made.
 
 **Credit:** the conditional model, its terms and its setting names come from the Tower LCC
 and Signal LCC manuals by RR-CirKits, Inc. (Dick Bronson). This is an independent
@@ -509,16 +510,17 @@ costs more.
 | Work | Why | Phase |
 |---|---|---|
 | Remove the 10 ms wait on **reads** | Only EEPROM writes need one. Loading 9.5 KB takes about 2.4 s with it, and a full 64 KB about 16 s | L2, done |
-| Run I²C at 400 kHz | The nodes use the default 100 kHz. With no read wait, 9.5 KB then loads in about 0.25 s, and 64 KB in under 2 s | L2, done; check on the bench |
+| Run I²C at 400 kHz | The nodes use the default 100 kHz. With no read wait, 9.5 KB then loads in about 0.25 s, and 64 KB in under 2 s | L2, done; passed on the bench |
 | Chip size check (§8.2) | Prevents silent overwriting | L2, done |
 | Write whole pages | On a Pico 2 the Tillaart library cuts every write into 30-byte pieces. The chip wears a whole page for each, so a saved state would cost three times the life | L2, done for states and defaults |
 | Load script text only when it's compiled | Keeps boot short | with EventScript |
 | Report FRAM failures | With the Tillaart library, the driver's FRAM branch reports success even if the chip is missing | L4 |
 | No write wait on FRAM | The helper waits 10 ms on every write, whatever the chip | L4 |
 
-**Check 400 kHz on the bench.** The board's pull-ups (R13, R14) are 10 kΩ. Microchip's datasheet
-suggests 10 kΩ for 100 kHz and 2 kΩ for 400 kHz. If the edges are too slow, fit smaller ones
-or stay at 100 kHz, where the load takes about 1 s without the wait.
+**400 kHz passed on the bench** (2026-12-13, one board): the whole settings read back without a
+difference, ten times over, with the board's 10 kΩ pull-ups (R13, R14). Microchip's datasheet suggests
+10 kΩ for 100 kHz and 2 kΩ for 400 kHz, so a board that fails the console's `v` check needs smaller
+ones, or 100 kHz, where the load takes about 1 s without the wait.
 
 **Address and write-protect pins.** Jumpers JP6 (A2), JP7 (A1), JP8 (A0) and JP9 (WP) connect those
 pins to the supply when closed. Leave all four open, except JP6 for a 24LC1025. The schematics
@@ -700,7 +702,7 @@ goes out. Changing only a Description loses nothing.
 | Phase | Work | Done when |
 |---|---|---|
 | L1 | Engine in C, on a PC | **Done 2026-12-12:** tests 1–20 and 23 pass |
-| L2 | Node: 64 conditionals, track circuits, CDI, states, startup, live status, registering events | **Written 2026-12-12,** passes on a PC. Still to do: a mast and a crossing gate run on the bench from JMRI |
+| L2 | Node: 64 conditionals, track circuits, CDI, states, startup, live status, registering events | **Done 2026-12-13:** passes on a PC, and a mast and a crossing gate ran on the bench from JMRI |
 | L3 | Clock times, lines, track circuits with a Signal LCC | Tests 21, 22 and 27 pass |
 | L4 | 64 KB build with 128 conditionals; FRAM driver fixes | Tests 24–26 pass on each chip |
 | L5 | EventScript on the same node | Its own roadmap |
