@@ -1,4 +1,4 @@
-# LCC Logic Node Specification: v0.3 (draft, 2026-12-12)
+# LCC Logic Node Specification: v0.4 (draft, 2026-12-13)
 
 One LCC node that holds a layout's logic. It runs the conditionals that Tower LCC and
 Signal LCC users already know, with more of them and a few additions. EventScript can join
@@ -6,8 +6,9 @@ it later on the same node without moving anything (§14).
 
 **Status:** the engine (phase L1) and the node's firmware (phase L2) are done. On 2026-12-13 its whole
 bench test passed on one board: a mast and a crossing gate ran from JMRI, their states came back after a
-power cut, and the buttons, the watchdog and the upgrade over LCC worked. The firmware is in the sibling
-folder `LCC_RPiPico_Logic`, and its README has the bench steps. §13 lists the choices made.
+power cut, and the buttons, the watchdog and the upgrade over LCC worked. Phase L3 has begun: lines
+and clock times are written and pass on a PC, not yet on a board. The firmware is in the sibling folder
+`LCC_RPiPico_Logic`, and its README has the bench steps. §13 lists the choices made.
 
 **Credit:** the conditional model, its terms and its setting names come from the Tower LCC
 and Signal LCC manuals by RR-CirKits, Inc. (Dick Bronson). This is an independent
@@ -243,18 +244,34 @@ The Tower and Signal columns are from the manuals. None of it was tested on thos
   variable does nothing. The value follows the node's own copy of the clock, so it is also
   right after the clock is set or jumps.
 - The *Clock* setting picks the clock: `0` none, `1` the default fast clock, `2` the real-time
-  clock, `3` and `4` the two alternate clocks.
-- A clock time may cross midnight: from 22:00 until 06:00 works. "Until" is not included.
+  clock, `3` and `4` the two alternate clocks. A change takes effect at the next restart, because
+  the library can't give back a clock it has set up.
+- After login the node asks the clock for the time (its Query event), so clock times are known at
+  startup. Until the clock has been heard from, clock times are unknown and change nothing.
+- A clock time may cross midnight: from 22:00 until 06:00 works. "Until" is not included. A clock
+  time from a time until the same time, or with an hour or minute that doesn't exist, is not used
+  and never on. The defaults, 00:00 until 00:00, are not used.
 
 ### 5.2 Lines
 
 Each line has a function: `0` unused, `1` input on when low (with pull-up), `2` input on when
-high, `3` output high when on, `4` output low when on.
+high, `3` output high when on, `4` output low when on. Lines 1–8 are pins 1–4 and 7–10 of IO1,
+lines 9–16 the same pins of IO2. Line 16 is the Blue button's pin.
 
-- An input sends its On and Off events when it changes, after its debounce time.
-- An output follows its On and Off events, including ones sent by this node's conditionals.
-- Time is in units of 10 ms: the debounce for an input (default 3, so 30 ms), or the pulse
-  length for an output (default 0, which holds until Off).
+- An input sends its On and Off events when it changes, after its debounce time. This node's
+  conditionals and outputs see those events too.
+- An input on when high has no pull-down: on the RP2350 a pull-down can hold an input high
+  (erratum E9), so whatever drives the line must drive it both ways.
+- An input's first reading sends nothing. At startup it counts as an answer (§6). After that, a
+  change that lasts the debounce time sends the event.
+- An output follows its On and Off events: from the bus, from this node's conditionals and from
+  its inputs.
+- Time is in units of 10 ms: the debounce for an input (0 means 30 ms), or the pulse length for
+  an output (0 holds until Off). A pulse starts again with another On, and Off ends it.
+- An output that holds is remembered through a power cut (§8.3) and set again at once when the
+  power comes back. A pulse output starts off.
+- A variable whose source is a line follows the line, input or output.
+- A line whose Function changes starts again: off, and an input not yet read.
 
 ### 5.3 Track circuits
 
@@ -279,9 +296,10 @@ node can also ask.
 
 How asking works:
 1. After login, send Identify Producer for each event the variables watch, 10 ms apart.
-2. A reply of Producer Identified **Valid** updates the variables without evaluating anything.
-   Replies of Invalid or Unknown are ignored. The first reading of each line and clock time is
-   treated like a reply. An event that really happened is handled as usual.
+2. A reply of Producer Identified **Valid** updates the variables without evaluating anything,
+   and sets an output that holds. Replies of Invalid or Unknown are ignored. The first reading of
+   each line and clock time is treated like a reply. An event that really happened is handled as
+   usual.
 3. After the wait time (default 3 seconds past the last question), evaluate once. Every variable
    that changed has fired, unless its Trigger is None. *On Matching Event* also fires only if the
    variable changed. The `=> change` and `V1 AND then V2` functions don't trigger here, because
@@ -310,7 +328,7 @@ bigger chip adds settings and moves none.
 | 128 | 16 | Logic settings: At Startup (1), Wait for Answers in seconds (1), Clock (1), spare (13) |
 | 144 | 192 | Track circuits received: 8 × 24. Description (16), Link (8) |
 | 336 | 640 | Track circuits sent: 8 × 80. Description (16), eight events (64) |
-| 976 | 192 | Clock times: 8 × 24. Description (16), from hour, from minute, until hour, until minute (4), spare (4) |
+| 976 | 192 | Clock times: 8 × 24. Description (16), spare (4), from hour, from minute, until hour, until minute (4) |
 | 1168 | 640 | Lines: 16 × 40. Description (16), Function (1), Time (2), spare (5), On event (8), Off event (8) |
 | 1808 | 240 | Spare |
 | 2048 | 7,424 | **Conditionals 1–64:** 64 × 116 |
@@ -326,8 +344,9 @@ bigger chip adds settings and moves none.
 
 The two conditional blocks are one table to the engine. A group may run from 64 into 65.
 
-`CDI.xml` leaves out Clock, the clock times and the lines until phase L3 makes them work. Their
-defaults are already written to the chip, so adding them later moves and resets nothing.
+Clock, the clock times and the lines came into `CDI.xml` in phase L3. Their defaults were written to
+the chip from the start, so nothing moved or was reset. The clock times' spare bytes moved from the
+end to the front then, so that CDI.xml needs no empty group; nothing had been stored there.
 
 ### 7.2 One conditional (116 bytes)
 
@@ -377,10 +396,13 @@ library rejects every space number it doesn't know (§9).
 | 14 | 1 | Failed state saves |
 | 15 | 1 | Settings chip size in KB |
 | 16 | 8 | Last event handled |
-| 24 | 8 | Spare |
+| 24 | 16 | Lines 1–16: `0` off, `1` on, `2` not used or not read yet |
+| 40 | 8 | Clock times 1–8: `0` off, `1` on, `2` not used or not known |
+| 48 | 16 | Spare |
 
-Then 8 bytes for each conditional: V1 (1), V2 (1), value (1), outcome standing (1), delay left in
-ms (4). The first four read `0` false, `1` true, `2` unknown or none.
+Then, from offset 64, 8 bytes for each conditional: V1 (1), V2 (1), value (1), outcome standing (1),
+delay left in ms (4). The first four read `0` false, `1` true, `2` unknown or none. Until phase L3 the
+conditionals started at offset 32; nothing is stored here, so only JMRI's cached CDI had to be cleared.
 
 ### 7.5 Notes for the CDI and firmware
 
@@ -462,8 +484,8 @@ Two kinds of data share the chip, with very different needs:
 | States | With every train movement | 128 bytes |
 
 One state record is 128 bytes and covers 128 conditionals on any chip: sequence number (4),
-variables at 2 bits each (64), outcomes at 2 bits each (32), track circuit speeds (8), spare
-(16), CRC (4). The node writes the four records in turn and at boot uses the newest one with a
+variables at 2 bits each (64), outcomes at 2 bits each (32), track circuit speeds (8), the lines
+that are outputs holding on, one bit each (2), spare (14), CRC (4). The node writes the four records in turn and at boot uses the newest one with a
 good CRC, so a power cut during a write loses only that write.
 
 The two-bit codes are `0` false, `1` true and `2` unknown or none. Code `3` is also true, with one
@@ -514,8 +536,8 @@ costs more.
 | Chip size check (§8.2) | Prevents silent overwriting | L2, done |
 | Write whole pages | On a Pico 2 the Tillaart library cuts every write into 30-byte pieces. The chip wears a whole page for each, so a saved state would cost three times the life | L2, done for states and defaults |
 | Load script text only when it's compiled | Keeps boot short | with EventScript |
-| Report FRAM failures | With the Tillaart library, the driver's FRAM branch reports success even if the chip is missing | L4 |
-| No write wait on FRAM | The helper waits 10 ms on every write, whatever the chip | L4 |
+| Report FRAM failures | With the Tillaart library, the driver's FRAM branch reports success even if the chip is missing | L5 |
+| No write wait on FRAM | The helper waits 10 ms on every write, whatever the chip | L5 |
 
 **400 kHz passed on the bench** (2026-12-13, one board): the whole settings read back without a
 difference, ten times over, with the board's 10 kΩ pull-ups (R13, R14). Microchip's datasheet suggests
@@ -542,7 +564,8 @@ on a bench. The library is never edited in place, so fixes go upstream.
 | The consumer callback gives only the first match | Use `on_pc_event_report`, which sees every event. The engine checks each one against every variable. Pass events that carry a payload to it as well |
 | There is no function to send Identify Producer | Use `OpenLcbApplication_send_event_with_mti()` with `MTI_PRODUCER_IDENTIFY` |
 | Sending returns false when the buffer is full | The engine keeps a queue of 128 outgoing events and retries. It counts any that don't fit |
-| Event lists are sized per node | `USER_DEFINED_NODE_BUFFER_DEPTH` 1, producer and consumer counts 255, consumer ranges 8 |
+| Event lists are sized per node | `USER_DEFINED_NODE_BUFFER_DEPTH` 1, producer and consumer counts 255, consumer ranges 10, producer ranges 2 |
+| Setting up a clock consumer registers two consumer and two producer ranges of 32,768 events | The firmware registers the consumer ranges again whenever it rebuilds its lists, and never clears producer ranges |
 
 Only events in use are registered, each once, however many conditionals share it. In use means
 the conditional isn't Blocked, its function uses the variable, the variable's source is its own
@@ -550,7 +573,7 @@ events, and, for an action, Send isn't None. A received track circuit registers 
 eight, or as eight single events if its link isn't a multiple of 8.
 
 64 conditionals could in theory reach 256 of each kind, though shared events make that
-unlikely. 128 could pass it, so the 8-bit counter should be fixed upstream before phase L4.
+unlikely. 128 could pass it, so the 8-bit counter should be fixed upstream before phase L5.
 
 ## 10. Firmware structure
 
@@ -693,9 +716,23 @@ goes out. Changing only a Description loses nothing.
 | 24 | 256 or more events | Passes for the node's lists; the library's side isn't tested |
 | 25 | A build for a bigger chip than the one fitted | Passes with a 32 KB build on a 16 KB chip |
 | 26 | Power cut during a state save | Passes, at every page |
-| 21 | A clock time across midnight and after the clock jumps | Phase L3 |
-| 22 | Lines with debounce and pulse | Phase L3 |
+| 21 | A clock time across midnight and after the clock jumps; through the library, the clock's Report Time events | Passes |
+| 22 | Lines with debounce and pulse; through the library and simulated pins | Passes |
 | 27 | A Signal LCC node on both ends of a track circuit | Needs the bench, phase L3 |
+
+**21. Clock times.** 1: 22:00 until 06:00 → NIGHT if true, DAY if false. 2: 08:30 until 09:00 → BRK.
+3: 10:00 until 10:00, 4: 25:00 until 06:00, both never on. The clock first says 21:59: that is a
+change, so DAY. 22:00: NIGHT. 23:59, 00:00, 05:59: –. 06:00: DAY. It jumps to 08:45: BRK, and to
+23:00: NIGHT. At startup with asking, a clock reading before the evaluation only updates the
+variable, and NIGHT goes out at the evaluation.
+
+**22. Lines.** 1 input on when low, debounce 30 ms, In1/in1; 2 input on when high, 50 ms, In2/in2;
+3 output high when on, holds, Out3/out3; 4 output low when on, 200 ms pulse, P4/p4. Conditionals:
+In1/in1 → Out3; line 2 → X; line 3 → ON3 if true, OFF3 if false. Line 1 goes low: In1, Out3 and
+ON3 30 ms later, and line 3 goes high. A 10 ms bounce: –. Line 2 goes high: In2 and X 50 ms later.
+out3 from the bus: OFF3. P4: line 4 low for 200 ms; another P4 in the pulse starts it again; p4
+ends it. Out3, then a power cut: line 3 is high at once, line 4 is not. At startup with asking, the
+outputs' events are asked about, and an answer of Out3 sets line 3.
 
 ## 12. Build phases
 
@@ -703,9 +740,10 @@ goes out. Changing only a Description loses nothing.
 |---|---|---|
 | L1 | Engine in C, on a PC | **Done 2026-12-12:** tests 1–20 and 23 pass |
 | L2 | Node: 64 conditionals, track circuits, CDI, states, startup, live status, registering events | **Done 2026-12-13:** passes on a PC, and a mast and a crossing gate ran on the bench from JMRI |
-| L3 | Clock times, lines, track circuits with a Signal LCC | Tests 21, 22 and 27 pass |
-| L4 | 64 KB build with 128 conditionals; FRAM driver fixes | Tests 24–26 pass on each chip |
-| L5 | EventScript on the same node | Its own roadmap |
+| L3 | Clock times and lines; a converter that gathers the conditionals of other nodes from JMRI backups into one file to restore onto this node; track circuits with a Signal LCC-32H | Tests 21, 22 and 27 pass, and a layout's conditionals run here. **Lines and clock times written 2026-12-13,** pass on a PC |
+| L4 | Masts on NeoPixel strings, as a Signal LCC-32H drives them, so its masts can move here too | Its own section of this document, written from the 32H's settings first |
+| L5 | 64 KB build with 128 conditionals; FRAM driver fixes | Tests 24–26 pass on each chip |
+| L6 | EventScript on the same node | Its own roadmap |
 
 ## 13. Decisions
 
@@ -716,9 +754,8 @@ small changes in the engine and its tests; 5 to 7 only matter from phase L2 on.
 2. **An unchanged outcome isn't sent again,** for single conditionals as well as masts (§4.5).
 3. **The first event counts as a change** even when it says "false" (§4.2).
 4. **An exiting false conditional blocks the ones below it** (§4.4).
-5. **Lines are part of this node.** Dropping them makes it logic only and saves phase L3 work; their
-   space would stay spare.
-6. **32 KB first,** 64 KB in phase L4, 128 KB not planned (§8.1).
+5. **Lines are part of this node.** Built in phase L3.
+6. **32 KB first,** 64 KB in phase L5, 128 KB not planned (§8.1).
 7. **Name:** `LCC_RPiPico_Logic`.
 
 Two points would be worth asking RR-CirKits or the LCC users group, because the manuals are unclear:
