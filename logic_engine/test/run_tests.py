@@ -32,15 +32,15 @@ def find_compiler():
     sys.exit('No RISC-V compiler found. Install the arduino-pico boards package (SETUP_FOR_CLAUDE.md).')
 
 
-def build(compiler, files, folder):
+def build(compiler, files, folder, flags=()):
     """Any undefined behavior in the C code, such as an index out of range, stops the program.
 
-    LCC_RPiPico_Logic's tests use this too."""
+    LCC_RPiPico_Logic's tests use this too, with flags such as -D options."""
     program = os.path.join(folder, os.path.basename(files[0]).replace('.c', '.elf'))
     files = [*files, os.path.join(HERE, 'rv32_start.c')]
     subprocess.run([compiler, '-std=c11', '-march=rv32im', '-mabi=ilp32', '-mno-relax', '-O1', '-fno-builtin',
                     '-Wall', '-Wextra', '-Wshadow', '-Werror', '-Wno-override-init',
-                    '-fsanitize=undefined', '-fsanitize-trap=all',
+                    '-fsanitize=undefined', '-fsanitize-trap=all', *flags,
                     '-nostdlib', '-Wl,-e,_start,--no-warn-rwx-segments', *files, '-lgcc', '-o', program], check=True)
     return program
 

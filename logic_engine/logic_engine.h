@@ -8,7 +8,7 @@
  *
  * Order of calls:
  *   LogicEngine_init()
- *   LogicEngine_loadConditional() for each one, LogicEngine_setTrackCircuit() for each circuit
+ *   LogicEngine_loadConditional() for each one, LogicEngine_setTrackCircuit() for each circuit in use
  *   LogicEngine_restoreStates(), if there are saved states
  *   LogicEngine_input() for each line and clock time in use
  *   LogicEngine_ask(), then LogicEngine_answer() for each answer, unless At Startup is "Remember only"
@@ -35,7 +35,7 @@ extern "C" {
 #define LOGIC_OUTGOING_SIZE 128         /* events waiting for room on the bus */
 #endif
 
-#define LOGIC_TRACK_CIRCUITS 8
+#define LOGIC_MAX_TRACK_CIRCUITS 64     /* received; a node has 8, or 64 on a 64 KB chip (5.3) */
 #define LOGIC_LINES 16
 #define LOGIC_CLOCK_TIMES 8
 
@@ -44,7 +44,9 @@ extern "C" {
 #define LOGIC_RATE_PAUSE_MS 5000
 
 #define LOGIC_CONDITIONAL_BYTES 116     /* one conditional in the settings (7.2) */
-#define LOGIC_STATES_BYTES 104          /* the states in one saved record (8.3) */
+/* The states in one saved record (8.3): 104 bytes with 8 track circuits, 160 with 64. */
+#define LOGIC_STATES_BYTES(circuits) (96 + (circuits))
+#define LOGIC_MAX_STATES_BYTES LOGIC_STATES_BYTES(LOGIC_MAX_TRACK_CIRCUITS)
 
 /* Values of the settings, as stored (4.1, 5.1). */
 enum { LOGIC_GROUP_BLOCKED, LOGIC_GROUP_GROUP, LOGIC_GROUP_LAST };
@@ -55,7 +57,8 @@ enum {
     LOGIC_SOURCE_LINE = 32,
     LOGIC_SOURCE_CONDITIONAL,
     LOGIC_SOURCE_CLOCK_TIME,
-    LOGIC_SOURCE_STARTED
+    LOGIC_SOURCE_STARTED,
+    LOGIC_SOURCE_CIRCUIT                /* the track circuit that Number says, from 1 */
 };
 enum {
     LOGIC_AND, LOGIC_OR, LOGIC_XOR, LOGIC_AND_CHANGE, LOGIC_OR_CHANGE, LOGIC_AND_THEN,
@@ -135,6 +138,7 @@ typedef struct {
 
     /* The engine's own. */
     uint8_t count;
+    uint8_t circuits;                   /* received track circuits */
     bool repeat;
     LogicSendEvent sendEvent;
     void *context;
@@ -142,8 +146,8 @@ typedef struct {
     uint64_t clock;                     /* the last time given to LogicEngine_run() */
     bool behind;                        /* the last LogicEngine_run() left something to do */
     uint32_t lastNow;
-    uint64_t link[LOGIC_TRACK_CIRCUITS];
-    uint8_t speed[LOGIC_TRACK_CIRCUITS];
+    uint64_t link[LOGIC_MAX_TRACK_CIRCUITS];
+    uint8_t speed[LOGIC_MAX_TRACK_CIRCUITS];
     uint16_t linesOn;
     uint8_t clockTimesOn;
     LogicConditional conditional[LOGIC_MAX_CONDITIONALS];
@@ -160,8 +164,9 @@ typedef struct {
     uint32_t delayLeftMs;
 } LogicStatus;
 
-/* Clears everything. All conditionals are Blocked until they are loaded. */
-void LogicEngine_init(LogicEngine *engine, uint8_t count, LogicSendEvent sendEvent, void *context);
+/* Clears everything. All conditionals are Blocked until they are loaded. count conditionals and circuits received
+ * track circuits, at most LOGIC_MAX_CONDITIONALS and LOGIC_MAX_TRACK_CIRCUITS. */
+void LogicEngine_init(LogicEngine *engine, uint8_t count, uint8_t circuits, LogicSendEvent sendEvent, void *context);
 
 /*
  * Takes one conditional's settings as they are stored. index counts from 0. Safe at any time: if
@@ -174,11 +179,12 @@ bool LogicEngine_loadConditional(LogicEngine *engine, uint8_t index, const uint8
 bool LogicEngine_setTrackCircuit(LogicEngine *engine, uint8_t index, uint64_t link);
 
 /*
- * The states, for the saved record. Save only when LogicEngine_idle(), or a change that is still on
- * its way from one conditional to another would be missing. Restore only before LogicEngine_start().
+ * The states, for the saved record: LOGIC_STATES_BYTES(circuits) bytes. Save only when LogicEngine_idle(), or a
+ * change that is still on its way from one conditional to another would be missing. Restore only before
+ * LogicEngine_start().
  */
-void LogicEngine_saveStates(const LogicEngine *engine, uint8_t bytes[LOGIC_STATES_BYTES]);
-void LogicEngine_restoreStates(LogicEngine *engine, const uint8_t bytes[LOGIC_STATES_BYTES]);
+void LogicEngine_saveStates(const LogicEngine *engine, uint8_t *bytes);
+void LogicEngine_restoreStates(LogicEngine *engine, const uint8_t *bytes);
 bool LogicEngine_idle(const LogicEngine *engine);
 
 /* Startup (6). Answers are ignored before LogicEngine_ask() and after LogicEngine_start(). */

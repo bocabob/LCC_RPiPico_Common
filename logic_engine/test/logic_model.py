@@ -10,7 +10,8 @@ CHANGE, MATCH, NONE = range(3)
 AND, OR, XOR, AND_CHANGE, OR_CHANGE, AND_THEN, V1, V2, NULL = range(9)
 SEND_EXIT, SEND_EVALUATE, EXIT, EVALUATE, SEND_NEXT = range(5)
 NOT, NOW, LATER, NOW_TRUE, NOW_FALSE, LATER_TRUE, LATER_FALSE = range(7)
-EVENTS, CIRCUIT_1, LINE, CONDITIONAL, STARTED = 0, 1, 32, 33, 35
+EVENTS, CIRCUIT_1, LINE, CONDITIONAL, STARTED, CIRCUIT = 0, 1, 32, 33, 35, 36
+CIRCUITS = 64                           # received track circuits (5.3)
 
 SENDS = (SEND_EXIT, SEND_EVALUATE, SEND_NEXT)
 CHAIN_LIMIT, RATE_LIMIT, RATE_PAUSE = 64, 50, 5000
@@ -86,10 +87,19 @@ class Model:
         if variable.source in (LINE, CONDITIONAL):
             wanted = 'line' if variable.source == LINE else 'conditional'
             return item[2] if kind == wanted and item[1] == variable.number else None
-        link = self.links.get(variable.source - CIRCUIT_1)
+        link = self.links.get(self.circuit(variable))
         if kind != 'event' or not link or not link <= item[1] < link + 8:
             return None
         return item[1] - link == variable.speed
+
+    @staticmethod
+    def circuit(variable):
+        """Which track circuit a variable watches, from 0, or None: Sources 1 to 8, or 36 with its Number."""
+        if CIRCUIT_1 <= variable.source < CIRCUIT_1 + 8:
+            return variable.source - CIRCUIT_1
+        if variable.source == CIRCUIT and 1 <= variable.number <= CIRCUITS:
+            return variable.number - 1
+        return None
 
     def update(self, i, item):
         """Updates one conditional. Returns None, or whether it must send even if nothing changed."""

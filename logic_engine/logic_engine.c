@@ -36,8 +36,8 @@ static uint8_t readChoice(uint8_t value, uint8_t highest, uint8_t standard)
 static void readVariable(LogicVariable *variable, const uint8_t *bytes)
 {
     const uint8_t source = bytes[1];
-    const bool known = source <= LOGIC_TRACK_CIRCUITS
-                       || (source >= LOGIC_SOURCE_LINE && source <= LOGIC_SOURCE_STARTED);
+    const bool known = source < LOGIC_SOURCE_CIRCUIT_1 + 8
+                       || (source >= LOGIC_SOURCE_LINE && source <= LOGIC_SOURCE_CIRCUIT);
 
     variable->trigger = readChoice(bytes[0], LOGIC_TRIGGER_NONE, LOGIC_TRIGGER_CHANGE);
     variable->source = known ? source : LOGIC_SOURCE_EVENTS;
@@ -342,9 +342,26 @@ static void evaluateGroups(LogicEngine *engine, uint8_t chain)
 /* ------------------------------------------- handling one event (4.2, 4.3) */
 
 /* What an item says about a variable: LOGIC_TRUE, LOGIC_FALSE, or LOGIC_NONE for nothing. */
+/* A source that reports through LogicItems of its own (5.1). */
+static bool reportsItself(uint8_t source)
+{
+    return source >= LOGIC_SOURCE_LINE && source <= LOGIC_SOURCE_STARTED;
+}
+
+/* Which received track circuit a variable watches, counting from 0, or -1 for none (5.3). */
+static int circuitOf(const LogicEngine *engine, const LogicVariable *variable)
+{
+    int c = -1;
+    if (variable->source >= LOGIC_SOURCE_CIRCUIT_1 && variable->source < LOGIC_SOURCE_CIRCUIT_1 + 8)
+        c = variable->source - LOGIC_SOURCE_CIRCUIT_1;
+    else if (variable->source == LOGIC_SOURCE_CIRCUIT)
+        c = variable->number - 1;
+    return c >= 0 && c < engine->circuits ? c : -1;
+}
+
 static uint8_t reportFor(const LogicEngine *engine, const LogicVariable *variable, const LogicItem *item)
 {
-    if (variable->source >= LOGIC_SOURCE_LINE) {
+    if (reportsItself(variable->source)) {
         if (item->source != variable->source) return LOGIC_NONE;
         if (item->source != LOGIC_SOURCE_STARTED && item->number != variable->number) return LOGIC_NONE;
         return item->on;
@@ -355,7 +372,9 @@ static uint8_t reportFor(const LogicEngine *engine, const LogicVariable *variabl
         if (item->event == variable->falseEvent) return LOGIC_FALSE;
         return LOGIC_NONE;
     }
-    const uint64_t link = engine->link[variable->source - LOGIC_SOURCE_CIRCUIT_1];
+    const int c = circuitOf(engine, variable);
+    if (c < 0) return LOGIC_NONE;
+    const uint64_t link = engine->link[c];
     if (link == 0 || item->event - link >= 8) return LOGIC_NONE;
     return item->event - link == variable->speed;
 }
@@ -415,7 +434,7 @@ static void handleItem(LogicEngine *engine, const LogicItem *item)
 
     if (item->source == LOGIC_SOURCE_EVENTS) {
         engine->lastEvent = item->event;
-        for (int c = 0; c < LOGIC_TRACK_CIRCUITS; c++) {
+        for (int c = 0; c < engine->circuits; c++) {
             const uint64_t speed = item->event - engine->link[c];
             if (engine->link[c] == 0 || speed >= 8 || speed == engine->speed[c]) continue;
             engine->speed[c] = (uint8_t)speed;
@@ -458,7 +477,10 @@ static bool sourceIsOn(const LogicEngine *engine, const LogicVariable *variable)
     case LOGIC_SOURCE_CONDITIONAL: return valueSeen(engine, n);
     case LOGIC_SOURCE_CLOCK_TIME:  return n < LOGIC_CLOCK_TIMES && (engine->clockTimesOn >> n & 1);
     case LOGIC_SOURCE_STARTED:     return engine->phase == LOGIC_RUNNING;
-    default:                       return engine->speed[variable->source - LOGIC_SOURCE_CIRCUIT_1] == variable->speed;
+    default: {
+        const int c = circuitOf(engine, variable);
+        return c >= 0 && engine->speed[c] == variable->speed;
+    }
     }
 }
 
@@ -506,10 +528,11 @@ static void resetConditional(LogicEngine *engine, uint8_t i, bool before)
                                        .on = !before, .quiet = true });
 }
 
-void LogicEngine_init(LogicEngine *engine, uint8_t count, LogicSendEvent send, void *context)
+void LogicEngine_init(LogicEngine *engine, uint8_t count, uint8_t circuits, LogicSendEvent send, void *context)
 {
     memset(engine, 0, sizeof *engine);
     engine->count = count <= LOGIC_MAX_CONDITIONALS ? count : LOGIC_MAX_CONDITIONALS;
+    engine->circuits = circuits <= LOGIC_MAX_TRACK_CIRCUITS ? circuits : LOGIC_MAX_TRACK_CIRCUITS;
     engine->sendEvent = send;
     engine->context = context;
     memset(engine->speed, UNKNOWN_SPEED, sizeof engine->speed);
@@ -533,7 +556,7 @@ bool LogicEngine_loadConditional(LogicEngine *engine, uint8_t index, const uint8
 
 bool LogicEngine_setTrackCircuit(LogicEngine *engine, uint8_t index, uint64_t link)
 {
-    if (index >= LOGIC_TRACK_CIRCUITS || engine->link[index] == link) return false;
+    if (index >= engine->circuits || engine->link[index] == link) return false;
     engine->link[index] = link;
     engine->speed[index] = UNKNOWN_SPEED;
     engine->statesChanged = true;
@@ -541,8 +564,7 @@ bool LogicEngine_setTrackCircuit(LogicEngine *engine, uint8_t index, uint64_t li
         const LogicConditional *conditional = &engine->conditional[i];
         bool affected = false;
         for (int v = 0; v < 2; v++)
-            affected |= usesVariable(conditional, v)
-                        && conditional->variable[v].source == LOGIC_SOURCE_CIRCUIT_1 + index;
+            affected |= usesVariable(conditional, v) && circuitOf(engine, &conditional->variable[v]) == index;
         if (affected) resetConditional(engine, i, valueSeen(engine, i));
     }
     return true;
@@ -550,7 +572,7 @@ bool LogicEngine_setTrackCircuit(LogicEngine *engine, uint8_t index, uint64_t li
 
 /* ----------------------------------------------------------- states (8.3) */
 
-/* Variables: bytes 0-63, two bits each. Outcomes: 64-95, two bits each. Speeds: 96-103. */
+/* Variables: bytes 0-63, two bits each. Outcomes: 64-95, two bits each. Speeds: 96 on, one byte each. */
 static void putTwoBits(uint8_t *bytes, unsigned n, unsigned value)
 {
     const unsigned shift = n % 4 * 2;
@@ -567,7 +589,7 @@ bool LogicEngine_idle(const LogicEngine *engine)
     return engine->queueCount == 0;
 }
 
-void LogicEngine_saveStates(const LogicEngine *engine, uint8_t bytes[LOGIC_STATES_BYTES])
+void LogicEngine_saveStates(const LogicEngine *engine, uint8_t *bytes)
 {
     memset(bytes, 0xAA, 96);                                        /* LOGIC_NONE everywhere */
     for (uint8_t i = 0; i < engine->count; i++) {
@@ -579,12 +601,12 @@ void LogicEngine_saveStates(const LogicEngine *engine, uint8_t bytes[LOGIC_STATE
         const bool chained = state->outcome != LOGIC_NONE && state->outcomeOwner != i;
         putTwoBits(bytes + 64, i, chained ? SAVED_CHAINED : state->outcome);
     }
-    memcpy(bytes + 96, engine->speed, LOGIC_TRACK_CIRCUITS);
+    memcpy(bytes + 96, engine->speed, engine->circuits);
 }
 
-void LogicEngine_restoreStates(LogicEngine *engine, const uint8_t bytes[LOGIC_STATES_BYTES])
+void LogicEngine_restoreStates(LogicEngine *engine, const uint8_t *bytes)
 {
-    for (int c = 0; c < LOGIC_TRACK_CIRCUITS; c++)
+    for (int c = 0; c < engine->circuits; c++)
         engine->speed[c] = engine->link[c] && bytes[96 + c] < 8 ? bytes[96 + c] : UNKNOWN_SPEED;
 
     uint8_t above = NOBODY;                                         /* the one before, in the same group */

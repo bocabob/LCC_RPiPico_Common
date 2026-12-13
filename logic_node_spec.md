@@ -1,4 +1,4 @@
-# LCC Logic Node Specification: v0.4 (draft, 2026-12-13)
+# LCC Logic Node Specification: v0.5 (draft, 2026-12-13)
 
 One LCC node that holds a layout's logic. It runs the conditionals that Tower LCC and
 Signal LCC users already know, with more of them and a few additions. EventScript can join
@@ -6,8 +6,9 @@ it later on the same node without moving anything (§14).
 
 **Status:** the engine (phase L1) and the node's firmware (phase L2) are done. On 2026-12-13 its whole
 bench test passed on one board: a mast and a crossing gate ran from JMRI, their states came back after a
-power cut, and the buttons, the watchdog and the upgrade over LCC worked. Phase L3 has begun: lines
-and clock times are written and pass on a PC, not yet on a board. The firmware is in the sibling folder
+power cut, and the buttons, the watchdog and the upgrade over LCC worked. Phase L3 has begun: lines,
+clock times, the converter and the 64 KB build (brought forward from L5) are written and pass on a PC,
+not yet on a board. The firmware is in the sibling folder
 `LCC_RPiPico_Logic`, and its README has the bench steps. §13 lists the choices made.
 
 **Credit:** the conditional model, its terms and its setting names come from the Tower LCC
@@ -22,7 +23,8 @@ choice made here, either because the manuals leave the point open or because we 
 ## 1. Scope
 
 **In scope**
-- 64 conditionals on the 32 KB chip fitted today, 128 on a 64 KB chip.
+- 64 conditionals and 8 received track circuits on the 32 KB chip fitted today; 128 and 64 on a
+  64 KB chip.
 - Track circuits that work with Signal LCC nodes.
 - Four new things a variable can watch: an I/O line, another conditional, a fast-clock time,
   and startup.
@@ -236,7 +238,10 @@ The Tower and Signal columns are from the manuals. None of it was tested on thos
 | `33` Conditional | that conditional's value is true | conditional 1–128 |
 | `34` Clock time | the fast clock is inside that time span | clock time 1–8 |
 | `35` Started | startup has finished (§6). It never goes false | not used |
+| `36` Track circuit | that received track circuit is at the variable's Track Speed | track circuit 1–8, or 1–64 on a 64 KB chip |
 
+- **Track circuit** reaches every received track circuit. Sources `1`–`8` reach only the first
+  eight, as on a Tower LCC, and are kept for that. A Number with no track circuit is never true.
 - **Conditional** builds three-input logic without spending events or bus traffic (test 15).
   A `=> change` conditional can't be used this way, because its value lasts for one event.
 - **Clock time** needs its own source. On a node that uses the library's fast clock, clock
@@ -277,8 +282,9 @@ lines 9–16 the same pins of IO2. Line 16 is the Blue button's pin.
 
 A track circuit is eight consecutive events, one per speed, in the order of §4.1.
 
-- **Received** (8): paste the sending circuit's Stop event into *Link*. Speeds 1–7 are the next
-  seven event IDs.
+- **Received** (8, or 64 on a 64 KB chip): paste the sending circuit's Stop event into *Link*.
+  Speeds 1–7 are the next seven event IDs. A variable watches one with Source `1`–`8`, or with
+  Source `36` and its number (§5.1).
 - **Sent** (8): a list of this node's own eight events per circuit, named by speed, to copy
   into conditional actions. The engine doesn't treat them specially.
 
@@ -316,10 +322,14 @@ standing outcome, so other nodes can ask it the same question.
 
 ## 7. Settings layout
 
-All settings are in space 253 (0xFD). The first 32 KB is **the same on every chip size**, so a
-bigger chip adds settings and moves none.
+All settings are in space 253 (0xFD). There are two layouts, one for each chip size (§8.1). They're
+the same below 2048, apart from the track circuits received, which the 64 KB layout moves above its
+128 conditionals. **Every setting has the same name in both CDIs,** so JMRI restores a file saved
+from one build onto the other (§8.2).
 
 ### 7.1 Map
+
+**32 KB chip**
 
 | Start | Bytes | Contents |
 |---|---|---|
@@ -336,13 +346,27 @@ bigger chip adds settings and moves none.
 | 32016 | 112 | Spare |
 | 32128 | 512 | Saved states: 4 × 128 (§8.3). Not in the CDI |
 | 32640 | 64 | Spare |
-| 32704 | 64 | Protected region on a **32 KB** chip; unused on a 64 KB chip |
-| *64 KB chips only:* | | |
-| 32768 | 7,424 | **Conditionals 65–128:** 64 × 116 |
-| 40192 | 25,280 | Spare, enough for 8 more script slots (22,528) |
+| 32704 | 64 | Protected region |
+
+**64 KB chip**
+
+| Start | Bytes | Contents |
+|---|---|---|
+| 0 | 144 | As on a 32 KB chip: node name and description, Reset Control, logic settings |
+| 144 | 192 | Unused |
+| 336 | 1,712 | As on a 32 KB chip: track circuits sent, clock times, lines, spare |
+| 2048 | 14,848 | **Conditionals 1–128:** 128 × 116 |
+| 16896 | 1,536 | **Track circuits received:** 64 × 24 |
+| 18432 | 22,544 | Reserved for EventScript |
+| 40976 | 23,280 | Spare, enough for 8 more script slots (22,528) |
+| 64256 | 1,024 | Saved states: 4 × 256 (§8.3). Not in the CDI |
+| 65280 | 192 | Spare |
 | 65472 | 64 | Protected region |
 
-The two conditional blocks are one table to the engine. A group may run from 64 into 65.
+Until v0.5 the plan, never built, kept the first 32 KB the same on both chips and put conditionals
+65–128 at 32768. That would have given JMRI a second list of conditionals and a second list of
+track circuits, with other names. A setting's address doesn't need to survive a change of chip,
+because the new chip is filled from a JMRI file (§8.2); its name does.
 
 Clock, the clock times and the lines came into `CDI.xml` in phase L3. Their defaults were written to
 the chip from the start, so nothing moved or was reset. The clock times' spare bytes moved from the
@@ -400,7 +424,7 @@ library rejects every space number it doesn't know (§9).
 | 40 | 8 | Clock times 1–8: `0` off, `1` on, `2` not used or not known |
 | 48 | 16 | Spare |
 
-Then, from offset 64, 8 bytes for each conditional: V1 (1), V2 (1), value (1), outcome standing (1),
+Then, from offset 64, 8 bytes for each conditional, 64 or 128 of them: V1 (1), V2 (1), value (1), outcome standing (1),
 delay left in ms (4). The first four read `0` false, `1` true, `2` unknown or none. Until phase L3 the
 conditionals started at offset 32; nothing is stored here, so only JMRI's cached CDI had to be cleared.
 
@@ -417,8 +441,10 @@ conditionals started at offset 32; nothing is stored here, so only JMRI's cached
   for the Standard's §7 check. Check each segment's own `_END` instead.
 - The engine reads a value that a setting doesn't have, such as 255 from an erased chip, as that
   setting's default. So an erased conditional is Blocked.
-- The 64 KB build has one more segment, and 128 rather than 64 status entries. Keep one
-  `CDI.xml` per chip size, both generated from one source.
+- `CDI.xml` is the 32 KB layout. The firmware's `tools/make_from_cdi.py` makes `CDI_64KB.xml` from
+  it, with both layout headers and both `_cdi_data[]` arrays; `I2C_DEVICESIZE` picks one at build
+  time. The 64 KB CDI has the same segments in the same order: Track Circuits Received starts at
+  16896 and has 64, and Conditionals and their status entries have 128.
 - Settings take effect when JMRI sends Update Complete, or 3 seconds after the last write.
   Only conditionals that changed lose their states and delays. Events that the change brought into
   use are then announced, 10 ms apart.
@@ -449,7 +475,7 @@ MB85RC256V in a wider 208 mil package; the one to buy is 150 mil.
 > 3.6 V chip's absolute maximum and can destroy it. Set J16 to 3.3 V first. The 0805 version of v3.1 has no J16 and is always 3.3 V.
 
 **Recommendation:** build for 32 KB first, since every board has it. Fit a 24LC512 when a layout
-needs more than 64 conditionals. 64 KB is the most that today's drivers can address.
+needs more than 64 conditionals or 8 received track circuits. 64 KB is the most that today's drivers can address.
 
 **128 KB** isn't planned. These chips answer as two 64 KB halves at two I²C addresses, and not
 the same two: the 24LC1025 uses 0x50 and 0x54, the two FRAMs use 0x50 and 0x51. The FRAM
@@ -462,12 +488,16 @@ library has a class for its kind (`FRAM32`). The EEPROM library stops at 64 KB.
    in `BoardSettings.h`, and build.
 3. **Give the node its ID again** with the `N` and `Y` serial commands. The ID is stored at the top
    of the chip, so a new chip has none, and one moved to the other build size isn't found.
-4. Restore the settings from the file. With the same node ID, all event IDs stay the same.
+4. Clear JMRI's CDI cache. The two builds' CDIs differ but their SNIP versions don't, so JMRI would
+   show the old one.
+5. Restore the settings from the file. With the same node ID, all event IDs stay the same.
 
-Step 4 relies on JMRI matching settings by name; try it on the bench before relying on it.
+Step 5 relies on JMRI matching settings by name; try it on the bench before relying on it. From
+32 KB to 64 KB every setting is found: the track circuits received move, but keep their names.
 
 **The firmware checks the chip size at boot.** A 64 KB build on a 32 KB chip doesn't fail: the
-chip ignores the top address bit, so conditional 65 silently overwrites the node name. The check
+chip ignores the top address bit, so whatever the build keeps above 32 KB, such as the saved
+states and the node ID, silently lands 32 KB lower. The check
 reads the last byte of the expected size and the last byte of its first half. If they're equal, it
 writes a different value to the last byte, reads the other again and puts the old value back. If the
 other changed too, the chip is too small. Only the last byte is ever written, and this layout
@@ -480,12 +510,13 @@ Two kinds of data share the chip, with very different needs:
 
 | Data | Changes | Size |
 |---|---|---|
-| Settings | Only when someone edits them | 9.5 KB, or 17 KB with 128 conditionals |
-| States | With every train movement | 128 bytes |
+| Settings | Only when someone edits them | 9.5 KB, or 18 KB on a 64 KB chip |
+| States | With every train movement | 128 bytes, or 256 on a 64 KB chip |
 
-One state record is 128 bytes and covers 128 conditionals on any chip: sequence number (4),
-variables at 2 bits each (64), outcomes at 2 bits each (32), track circuit speeds (8), the lines
-that are outputs holding on, one bit each (2), spare (14), CRC (4). The node writes the four records in turn and at boot uses the newest one with a
+One state record is 128 bytes on a 32 KB chip: sequence number (4), variables at 2 bits each for
+128 conditionals (64), outcomes at 2 bits each (32), track circuit speeds at one byte each (8), the
+lines that are outputs holding on, one bit each (2), spare (14), CRC (4). On a 64 KB chip it is
+256 bytes: the same, with 64 speeds and 86 spare bytes. The node writes the four records in turn and at boot uses the newest one with a
 good CRC, so a power cut during a write loses only that write.
 
 The two-bit codes are `0` false, `1` true and `2` unknown or none. Code `3` is also true, with one
@@ -506,7 +537,8 @@ longer count as a change, and the mast would keep the wrong aspect.
 The EEPROM life is 1 million writes × 4 records × 10 seconds. At 10 hours a week of nonstop
 changes, that is about 20 years. Four records are used because a chip wears a whole page on
 every write, even a partial one, and 128 bytes is the larger page size. The figure also needs each
-64-byte page to be written in one go (§8.5).
+page to be written in one go (§8.5): the node writes 64 bytes at a time on a 32 KB chip and 128 on
+a 64 KB one, so a record is two writes on either.
 
 ### 8.4 Where FRAM is useful
 
@@ -564,7 +596,7 @@ on a bench. The library is never edited in place, so fixes go upstream.
 | The consumer callback gives only the first match | Use `on_pc_event_report`, which sees every event. The engine checks each one against every variable. Pass events that carry a payload to it as well |
 | There is no function to send Identify Producer | Use `OpenLcbApplication_send_event_with_mti()` with `MTI_PRODUCER_IDENTIFY` |
 | Sending returns false when the buffer is full | The engine keeps a queue of 128 outgoing events and retries. It counts any that don't fit |
-| Event lists are sized per node | `USER_DEFINED_NODE_BUFFER_DEPTH` 1, producer and consumer counts 255, consumer ranges 10, producer ranges 2 |
+| Event lists are sized per node | `USER_DEFINED_NODE_BUFFER_DEPTH` 1, producer and consumer counts 255, consumer ranges 66, producer ranges 2 |
 | Setting up a clock consumer registers two consumer and two producer ranges of 32,768 events | The firmware registers the consumer ranges again whenever it rebuilds its lists, and never clears producer ranges |
 
 Only events in use are registered, each once, however many conditionals share it. In use means
@@ -573,7 +605,9 @@ events, and, for an action, Send isn't None. A received track circuit registers 
 eight, or as eight single events if its link isn't a multiple of 8.
 
 64 conditionals could in theory reach 256 of each kind, though shared events make that
-unlikely. 128 could pass it, so the 8-bit counter should be fixed upstream before phase L5.
+unlikely. 128 could pass it: the node then registers 255 and reports the rest (test 24), and those
+still work unless a gateway filters them. The 8-bit counter should be fixed upstream. The one
+layout converted so far, 120 conditionals, needs 60 consumed and 159 produced, with 38 ranges.
 
 ## 10. Firmware structure
 
@@ -591,7 +625,8 @@ unlikely. 128 could pass it, so the 8-bit counter should be fixed upstream befor
   the queue, which holds 512. Core 1 has nothing to do but feed the watchdog.
 - **The node around it** is in `LCC_RPiPico_Logic`. `logic_node.c` there does the event lists, startup,
   saved states and status page, in plain C too. `callbacks.cpp` connects it to the LCC library.
-- **The whole firmware on a Pico 2** takes 161 KB of program and 82 KB of memory.
+- **The whole firmware on a Pico 2** takes 168 KB of program and 83 KB of memory, or 94 KB built
+  for a 64 KB chip.
 - Everything else follows [`LCC_NODE_STANDARD.md`](LCC_NODE_STANDARD.md): file layout, watchdog,
   deferred writes, firmware upgrade over LCC, serial commands and version fields. The SNIP model is
   "Logic Controller".
@@ -708,13 +743,14 @@ nothing; one after that starts the loop again.
 1 s, edit the second and third. X still goes out at 2 s. The third one's delay is lost, so Z never
 goes out. Changing only a Description loses nothing.
 
-**The node's own tests** are in `LCC_RPiPico_Logic/test` and run the same way:
+**The node's own tests** are in `LCC_RPiPico_Logic/test` and run the same way, once for each
+chip size:
 
 | # | Test | On a PC |
 |---|---|---|
 | 1, 10, 19 | Mast, crossing gate and startup, from stored settings, through the LCC library and a simulated CAN bus | Passes |
 | 24 | 256 or more events | Passes for the node's lists; the library's side isn't tested |
-| 25 | A build for a bigger chip than the one fitted | Passes with a 32 KB build on a 16 KB chip |
+| 25 | A build for a bigger chip than the one fitted | Passes for each build on a chip half its size |
 | 26 | Power cut during a state save | Passes, at every page |
 | 21 | A clock time across midnight and after the clock jumps; through the library, the clock's Report Time events | Passes |
 | 22 | Lines with debounce and pulse; through the library and simulated pins | Passes |
@@ -740,9 +776,9 @@ outputs' events are asked about, and an answer of Out3 sets line 3.
 |---|---|---|
 | L1 | Engine in C, on a PC | **Done 2026-12-12:** tests 1–20 and 23 pass |
 | L2 | Node: 64 conditionals, track circuits, CDI, states, startup, live status, registering events | **Done 2026-12-13:** passes on a PC, and a mast and a crossing gate ran on the bench from JMRI |
-| L3 | Clock times and lines; a converter that gathers the conditionals of other nodes from JMRI backups into one file to restore onto this node; track circuits with a Signal LCC-32H | Tests 21, 22 and 27 pass, and a layout's conditionals run here. **Lines and clock times written 2026-12-13,** pass on a PC |
+| L3 | Clock times and lines; a converter that gathers the conditionals of other nodes from JMRI backups into one file to restore onto this node; track circuits with a Signal LCC-32H | Tests 21, 22 and 27 pass, and a layout's conditionals run here. **Lines, clock times and the converter written 2026-12-13,** pass on a PC. One layout's backups need 120 conditionals and 38 received track circuits, so **the 64 KB build came forward from L5,** written 2026-12-13: it passes on a PC and builds, not yet tried on a board |
 | L4 | Masts on NeoPixel strings, as a Signal LCC-32H drives them, so its masts can move here too | Its own section of this document, written from the 32H's settings first |
-| L5 | 64 KB build with 128 conditionals; FRAM driver fixes | Tests 24–26 pass on each chip |
+| L5 | FRAM driver fixes. The 64 KB build came forward to L3 | Tests 24–26 pass on each chip |
 | L6 | EventScript on the same node | Its own roadmap |
 
 ## 13. Decisions
@@ -755,7 +791,7 @@ small changes in the engine and its tests; 5 to 7 only matter from phase L2 on.
 3. **The first event counts as a change** even when it says "false" (§4.2).
 4. **An exiting false conditional blocks the ones below it** (§4.4).
 5. **Lines are part of this node.** Built in phase L3.
-6. **32 KB first,** 64 KB in phase L5, 128 KB not planned (§8.1).
+6. **32 KB first,** 64 KB brought forward to phase L3 for a layout that needs it, 128 KB not planned (§8.1).
 7. **Name:** `LCC_RPiPico_Logic`.
 
 Two points would be worth asking RR-CirKits or the LCC users group, because the manuals are unclear:
@@ -771,7 +807,7 @@ Found while writing this; the EventScript documents haven't been changed.
 - **A script's own events don't come back** from the library. The language spec's §5.4 and the examples
   assume they do, so the engine must return them, with loop protection.
 - **Scripts and conditionals would share one queue,** so they can trigger each other.
-- **The region here starts at 9472,** not the CDI sketch's example base of 4096.
+- **The region here starts at 9472,** or 18432 on a 64 KB chip, not the CDI sketch's example base of 4096.
 - **Chip sizes:** retained variables are where FRAM helps most (§8.4).
 
 ## 15. Sources

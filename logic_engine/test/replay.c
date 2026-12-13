@@ -23,7 +23,7 @@ int getchar(void);
 
 static LogicEngine engine;
 static uint8_t stored[LOGIC_MAX_CONDITIONALS][LOGIC_CONDITIONAL_BYTES];
-static uint64_t link[LOGIC_TRACK_CIRCUITS];
+static uint64_t link[LOGIC_MAX_TRACK_CIRCUITS];
 static uint8_t count;
 static uint32_t now;
 static uint64_t started;                /* the engine's time when now was 0 */
@@ -71,16 +71,16 @@ static void runAll(void)
 
 static void load(void)
 {
-    LogicEngine_init(&engine, count, sendToBus, 0);
+    LogicEngine_init(&engine, count, LOGIC_MAX_TRACK_CIRCUITS, sendToBus, 0);
     for (uint8_t i = 0; i < count; i++) LogicEngine_loadConditional(&engine, i, stored[i]);
-    for (uint8_t c = 0; c < LOGIC_TRACK_CIRCUITS; c++) LogicEngine_setTrackCircuit(&engine, c, link[c]);
+    for (uint8_t c = 0; c < LOGIC_MAX_TRACK_CIRCUITS; c++) LogicEngine_setTrackCircuit(&engine, c, link[c]);
     LogicEngine_run(&engine, now, 0);
     started = engine.clock - now;
 }
 
 int main(void)
 {
-    uint8_t states[LOGIC_STATES_BYTES];
+    uint8_t states[LOGIC_MAX_STATES_BYTES];
     for (int command = getchar(); command > 0; command = getchar()) {
         switch (command) {
         case 'N':

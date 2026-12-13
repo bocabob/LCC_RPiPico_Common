@@ -111,6 +111,7 @@ typedef struct {
 
 static uint8_t stored[LOGIC_MAX_CONDITIONALS][LOGIC_CONDITIONAL_BYTES];
 static uint8_t used;
+static uint8_t circuits;                /* received track circuits */
 
 static void putEvent(uint8_t *bytes, const char *name)
 {
@@ -168,6 +169,7 @@ static void newTest(const char *name)
 {
     testName = name;
     used = 0;
+    circuits = 8;
     now = 0;
     showTimes = false;
     memset(stored, 0, sizeof stored);
@@ -175,7 +177,7 @@ static void newTest(const char *name)
 
 static void load(void)
 {
-    LogicEngine_init(&engine, used, sendToBus, 0);
+    LogicEngine_init(&engine, used, circuits, sendToBus, 0);
     for (uint8_t i = 0; i < used; i++) LogicEngine_loadConditional(&engine, i, stored[i]);
 }
 
@@ -217,12 +219,14 @@ static void play(const char *script)
 /* A power cut: the states are saved, and a new engine starts from them. */
 static void powerCut(void)
 {
-    uint8_t states[LOGIC_STATES_BYTES];
-    uint64_t link[LOGIC_TRACK_CIRCUITS];
+    uint8_t states[LOGIC_MAX_STATES_BYTES + 1];
+    uint64_t link[LOGIC_MAX_TRACK_CIRCUITS];
+    states[LOGIC_STATES_BYTES(circuits)] = 0x5A;
     LogicEngine_saveStates(&engine, states);
-    for (uint8_t c = 0; c < LOGIC_TRACK_CIRCUITS; c++) link[c] = engine.link[c];
+    checkThat("the saved states take LOGIC_STATES_BYTES", states[LOGIC_STATES_BYTES(circuits)] == 0x5A);
+    for (uint8_t c = 0; c < circuits; c++) link[c] = engine.link[c];
     load();
-    for (uint8_t c = 0; c < LOGIC_TRACK_CIRCUITS; c++) LogicEngine_setTrackCircuit(&engine, c, link[c]);
+    for (uint8_t c = 0; c < circuits; c++) LogicEngine_setTrackCircuit(&engine, c, link[c]);
     LogicEngine_restoreStates(&engine, states);
 }
 
@@ -645,6 +649,49 @@ static void testSources(void)
     LogicEngine_loadConditional(&engine, 0, stored[0]);
     checkThat("its value is true", LogicEngine_status(&engine, 0).value == LOGIC_TRUE);
     play("other: RX+3:X RX+3:");
+
+    newTest("Track circuits by Number");
+    circuits = 64;
+    ADD(.v1 = { .source = LOGIC_SOURCE_CIRCUIT, .number = 40, .speed = 5 }, SEND(NOW("C40")));
+    ADD(.v1 = { .source = LOGIC_SOURCE_CIRCUIT, .number = 1 }, .function = LOGIC_AND,
+        .v2 = { .source = LOGIC_SOURCE_CIRCUIT_1 }, SEND(NOW("C1")));
+    ADD(.v1 = { .source = LOGIC_SOURCE_CIRCUIT, .number = 64, .speed = 7 }, SEND(NOW("C64")));
+    ADD(.v1 = { .source = LOGIC_SOURCE_CIRCUIT, .number = 65 }, .function = LOGIC_OR,
+        .v2 = { .source = LOGIC_SOURCE_CIRCUIT, .number = 0 }, SEND(NOW("NEVER")));
+    begin();
+    checkThat("circuit 64 is there", LogicEngine_setTrackCircuit(&engine, 63, eventId("RZ")));
+    checkThat("circuit 65 is not", !LogicEngine_setTrackCircuit(&engine, 64, eventId("RY")));
+    LogicEngine_setTrackCircuit(&engine, 39, eventId("RX"));
+    LogicEngine_setTrackCircuit(&engine, 0, eventId("RA"));
+    play("RX+5:C40 RX+5: RA+0:C1 RZ+7:C64 RY+0: RX+0: RX+5:C40");
+    powerCut();
+    start(false);
+    check("start", "");
+    checkThat("circuit 40 is remembered", LogicEngine_status(&engine, 0).variable1 == LOGIC_TRUE);
+    checkThat("circuit 64 is remembered", LogicEngine_status(&engine, 2).variable1 == LOGIC_TRUE);
+    play("RZ+6: RZ+7:C64");
+
+    newTest("With 8 track circuits, Number 9 is none");
+    ADD(.v1 = { .source = LOGIC_SOURCE_CIRCUIT, .number = 9 }, .function = LOGIC_OR,
+        .v2 = { .source = LOGIC_SOURCE_CIRCUIT, .number = 8, .speed = 2 }, SEND(NOW("X")));
+    begin();
+    checkThat("circuit 9 is not there", !LogicEngine_setTrackCircuit(&engine, 8, eventId("RY")));
+    LogicEngine_setTrackCircuit(&engine, 7, eventId("RX"));
+    play("RY+0: RX+2:X RX+3:");
+    powerCut();
+    start(false);
+    check("start", "");
+
+    newTest("A new conditional takes the state of a circuit by Number");
+    circuits = 64;
+    ADD(.group = LOGIC_GROUP_BLOCKED);
+    begin();
+    LogicEngine_setTrackCircuit(&engine, 49, eventId("RX"));
+    play("RX+3:");
+    store(0, SETTINGS(.v1 = { .source = LOGIC_SOURCE_CIRCUIT, .number = 50, .speed = 3 }, SEND(NOW("X"))));
+    LogicEngine_loadConditional(&engine, 0, stored[0]);
+    checkThat("its value is true", LogicEngine_status(&engine, 0).value == LOGIC_TRUE);
+    play("RX+3:X RX+4: RX+3:X");
 
     newTest("Others see an edited conditional go false");
     ADD(.v1 = { "A", "a" });

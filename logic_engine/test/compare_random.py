@@ -7,19 +7,21 @@ failure can be repeated.
 import random
 
 import rv32_run
-from logic_model import (AND, BLOCKED, CIRCUIT_1, CONDITIONAL, EVENTS, GROUP, LAST, LINE, NULL, STARTED, V1,
+from logic_model import (AND, BLOCKED, CIRCUIT, CIRCUIT_1, CONDITIONAL, EVENTS, GROUP, LAST, LINE, NULL, STARTED, V1,
                          Conditional, Model, Variable)
 
 CASES = 500
 CASES_PER_RUN = 250
-LINK = 0x0501010118000200               # a track circuit's eight events
+LINK = 0x0501010118000200               # track circuit 1's eight events
+LINK41 = 0x0501010118000300             # track circuit 41's, which only Source 36 reaches
 
 
 def make_variable(r):
-    source = r.choice([EVENTS] * 8 + [CIRCUIT_1, LINE, CONDITIONAL, CONDITIONAL, STARTED])
+    source = r.choice([EVENTS] * 8 + [CIRCUIT_1, CIRCUIT, LINE, CONDITIONAL, CONDITIONAL, STARTED])
     if source == EVENTS:
         return dict(yes=r.randint(0, 6), no=r.randint(0, 6), trigger=r.choice([0, 0, 0, 1, 2]))
-    return dict(source=source, trigger=r.choice([0, 0, 0, 1, 2]), speed=r.choice([0, 1, 7]), number=r.randint(1, 8))
+    number = r.choice([0, 1, 41, 41, 64, 65]) if source == CIRCUIT else r.randint(1, 8)
+    return dict(source=source, trigger=r.choice([0, 0, 0, 1, 2]), speed=r.choice([0, 1, 7]), number=number)
 
 
 def make_conditional(r):
@@ -57,10 +59,11 @@ def make_case(number):
         conditionals.append(conditional)
         commands.append(f'C {i} {stored.hex()}')
     commands.append(f'T 0 {LINK:x}')
-    model = Model(conditionals, {0: LINK})
+    commands.append(f'T 40 {LINK41:x}')
+    model = Model(conditionals, {0: LINK, 40: LINK41})
 
     def event():
-        return r.choice([r.randint(1, 6)] * 4 + [LINK + r.choice([0, 1, 7])])
+        return r.choice([r.randint(1, 6)] * 4 + [LINK + r.choice([0, 1, 7]), LINK41 + r.choice([0, 1, 7])])
 
     def start():
         answers = [event() for _ in range(r.choice([0, 0, 2, 5]))]
