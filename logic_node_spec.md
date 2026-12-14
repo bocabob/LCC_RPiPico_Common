@@ -1,4 +1,4 @@
-# LCC Logic Node Specification: v0.6 (draft, 2026-12-13)
+# LCC Logic Node Specification: v0.7 (draft, 2026-12-14)
 
 One LCC node that holds a layout's logic. It runs the conditionals that Tower LCC and
 Signal LCC users already know, with more of them and a few additions. EventScript can join
@@ -24,7 +24,7 @@ choice made here, either because the manuals leave the point open or because we 
 ## 1. Scope
 
 **In scope**
-- 64 conditionals and 8 received track circuits on the 32 KB chip fitted today; 128 and 64 on a
+- 64 conditionals and 32 received track circuits on the 32 KB chip fitted today; 128 and 64 on a
   64 KB chip.
 - Track circuits that work with Signal LCC nodes.
 - Four new things a variable can watch: an I/O line, another conditional, a fast-clock time,
@@ -291,7 +291,7 @@ board lines 14 and 15 are the Blue and Gold buttons' pins (§2).
 
 A track circuit is eight consecutive events, one per speed, in the order of §4.1.
 
-- **Received** (8, or 64 on a 64 KB chip): paste the sending circuit's Stop event into *Link*.
+- **Received** (32, or 64 on a 64 KB chip): paste the sending circuit's Stop event into *Link*.
   Speeds 1–7 are the next seven event IDs. A variable watches one with Source `1`–`8`, or with
   Source `36` and its number (§5.1).
 - **Sent** (8): a list of this node's own eight events per circuit, named by speed, to copy
@@ -345,16 +345,16 @@ from one build onto the other (§8.2).
 | 0 | 127 | Node name (63) and description (64) |
 | 127 | 1 | Reset Control: 238 normal, 255 write the factory defaults at the next start |
 | 128 | 16 | Logic settings: At Startup (1), Wait for Answers in seconds (1), Clock (1), spare (13) |
-| 144 | 192 | Track circuits received: 8 × 24. Description (16), Link (8) |
+| 144 | 192 | Unused: the track circuits received until v0.7 |
 | 336 | 640 | Track circuits sent: 8 × 80. Description (16), eight events (64) |
 | 976 | 192 | Clock times: 8 × 24. Description (16), spare (4), from hour, from minute, until hour, until minute (4) |
 | 1168 | 640 | Lines: 16 × 40. Description (16), Function (1), Time (2), spare (5), On event (8), Off event (8) |
 | 1808 | 240 | Spare |
 | 2048 | 7,424 | **Conditionals 1–64:** 64 × 116 |
-| 9472 | 22,544 | Reserved for EventScript (its 16-byte header and 8 × 2,816-byte slots) |
-| 32016 | 112 | Spare |
-| 32128 | 512 | Saved states: 4 × 128 (§8.3). Not in the CDI |
-| 32640 | 64 | Spare |
+| 9472 | 768 | **Track circuits received:** 32 × 24. Description (16), Link (8) |
+| 10240 | 19,728 | Reserved for EventScript (its 16-byte header and 7 × 2,816-byte slots) |
+| 29968 | 1,712 | Spare |
+| 31680 | 1,024 | Saved states: 4 × 256 (§8.3). Not in the CDI |
 | 32704 | 64 | Protected region |
 
 **64 KB chip**
@@ -371,6 +371,11 @@ from one build onto the other (§8.2).
 | 64256 | 1,024 | Saved states: 4 × 256 (§8.3). Not in the CDI |
 | 65280 | 192 | Spare |
 | 65472 | 64 | Protected region |
+
+Until v0.7 a 32 KB chip held 8 track circuits received at 144, saved states of 4 × 128 at 32128 and
+8 script slots. A layout's track circuits outgrow 8 long before its conditionals outgrow 64, so v0.7
+puts 32 after the conditionals, as on a 64 KB chip, and the saved states grow to hold their speeds.
+That leaves room for 7 script slots. The settings version is 0xA2 from then on (§8.2).
 
 Until v0.5 the plan, never built, kept the first 32 KB the same on both chips and put conditionals
 65–128 at 32768. That would have given JMRI a second list of conditionals and a second list of
@@ -484,7 +489,7 @@ MB85RC256V in a wider 208 mil package; the one to buy is 150 mil.
 > 3.6 V chip's absolute maximum and can destroy it. Set J16 to 3.3 V first. The 0805 version of v3.1 has no J16 and is always 3.3 V.
 
 **Recommendation:** build for 32 KB first, since every board has it. Fit a 24LC512 when a layout
-needs more than 64 conditionals or 8 received track circuits. 64 KB is the most that today's drivers can address.
+needs more than 64 conditionals or 32 received track circuits. 64 KB is the most that today's drivers can address.
 
 **128 KB** isn't planned. These chips answer as two 64 KB halves at two I²C addresses, and not
 the same two: the 24LC1025 uses 0x50 and 0x54, the two FRAMs use 0x50 and 0x51. The FRAM
@@ -524,13 +529,13 @@ Two kinds of data share the chip, with very different needs:
 
 | Data | Changes | Size |
 |---|---|---|
-| Settings | Only when someone edits them | 9.5 KB, or 18 KB on a 64 KB chip |
-| States | With every train movement | 128 bytes, or 256 on a 64 KB chip |
+| Settings | Only when someone edits them | 10 KB, or 18 KB on a 64 KB chip |
+| States | With every train movement | 256 bytes |
 
-One state record is 128 bytes on a 32 KB chip: sequence number (4), variables at 2 bits each for
-128 conditionals (64), outcomes at 2 bits each (32), track circuit speeds at one byte each (8), the
-lines that are outputs holding on, one bit each (2), spare (14), CRC (4). On a 64 KB chip it is
-256 bytes: the same, with 64 speeds and 86 spare bytes. The node writes the four records in turn and at boot uses the newest one with a
+One state record is 256 bytes on either chip: sequence number (4), variables at 2 bits each for
+128 conditionals (64), outcomes at 2 bits each (32), track circuit speeds at one byte each (32), the
+lines that are outputs holding on, one bit each (2), spare (118), CRC (4). On a 64 KB chip it has
+64 speeds and 86 spare bytes. The node writes the four records in turn and at boot uses the newest one with a
 good CRC, so a power cut during a write loses only that write.
 
 The two-bit codes are `0` false, `1` true and `2` unknown or none. Code `3` is also true, with one
@@ -552,7 +557,7 @@ The EEPROM life is 1 million writes × 4 records × 10 seconds. At 10 hours a we
 changes, that is about 20 years. Four records are used because a chip wears a whole page on
 every write, even a partial one, and 128 bytes is the larger page size. The figure also needs each
 page to be written in one go (§8.5): the node writes 64 bytes at a time on a 32 KB chip and 128 on
-a 64 KB one, so a record is two writes on either.
+a 64 KB one, so a record is four writes on a 32 KB chip and two on a 64 KB one.
 
 ### 8.4 Where FRAM is useful
 
@@ -807,6 +812,8 @@ small changes in the engine and its tests; 5 to 7 only matter from phase L2 on.
 5. **Lines are part of this node.** Built in phase L3.
 6. **32 KB first,** 64 KB brought forward to phase L3 for a layout that needs it, 128 KB not planned (§8.1).
 7. **Name:** `LCC_RPiPico_Logic`.
+8. **32 received track circuits on a 32 KB chip,** after the conditionals, at the cost of one of
+   EventScript's 8 script slots there (§7.1). Decided 2026-12-14.
 
 Two points would be worth asking RR-CirKits or the LCC users group, because the manuals are unclear:
 whether a *single* `V1 OR V2` sends again when the second variable also becomes true, and what
@@ -821,7 +828,8 @@ Found while writing this; the EventScript documents haven't been changed.
 - **A script's own events don't come back** from the library. The language spec's §5.4 and the examples
   assume they do, so the engine must return them, with loop protection.
 - **Scripts and conditionals would share one queue,** so they can trigger each other.
-- **The region here starts at 9472,** or 18432 on a 64 KB chip, not the CDI sketch's example base of 4096.
+- **The region here starts at 10240,** with room for 7 slots, or 18432 on a 64 KB chip, not the CDI sketch's
+  example base of 4096.
 - **Chip sizes:** retained variables are where FRAM helps most (§8.4).
 
 ## 15. Sources

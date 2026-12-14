@@ -35,7 +35,7 @@ extern "C" {
 #define LOGIC_OUTGOING_SIZE 128         /* events waiting for room on the bus */
 #endif
 
-#define LOGIC_MAX_TRACK_CIRCUITS 64     /* received; a node has 8, or 64 on a 64 KB chip (5.3) */
+#define LOGIC_MAX_TRACK_CIRCUITS 64     /* received; a node has 32, or 64 on a 64 KB chip (5.3) */
 #define LOGIC_LINES 16
 #define LOGIC_CLOCK_TIMES 8
 
@@ -44,7 +44,7 @@ extern "C" {
 #define LOGIC_RATE_PAUSE_MS 5000
 
 #define LOGIC_CONDITIONAL_BYTES 116     /* one conditional in the settings (7.2) */
-/* The states in one saved record (8.3): 104 bytes with 8 track circuits, 160 with 64. */
+/* The states in one saved record (8.3): 128 bytes with 32 track circuits, 160 with 64. */
 #define LOGIC_STATES_BYTES(circuits) (96 + (circuits))
 #define LOGIC_MAX_STATES_BYTES LOGIC_STATES_BYTES(LOGIC_MAX_TRACK_CIRCUITS)
 
