@@ -1,4 +1,4 @@
-# LCC Logic Node Specification: v0.5 (draft, 2026-12-13)
+# LCC Logic Node Specification: v0.6 (draft, 2026-12-13)
 
 One LCC node that holds a layout's logic. It runs the conditionals that Tower LCC and
 Signal LCC users already know, with more of them and a few additions. EventScript can join
@@ -42,14 +42,21 @@ essential signals on more than one node if that matters.
 
 ## 2. Hardware
 
-A standard v3.x node board with a Pico 2 and no breakout board.
+A v3.0 node board, or a v2.95 one, with a Pico 2 and no breakout board. `ProjectConfig.h` picks the
+board. The two differ only in pin 10 of IO2 and in the buttons (checked against both boards'
+schematics):
 
-| Item | Use |
-|---|---|
-| IO1 (gp8–15), IO2 (gp16–22, gp5) | 16 lines, on pins 1–4 and 7–10 of each connector. Pin 5 is ground; pin 6 is the jumper-selected 3.3 V or 5 V |
-| gp5 | Line 16, shared with the Blue button. If line 16 is an output, the button can't be used |
-| gp28 | Gold button, not used as a line |
-| IC5 | Settings chip: EEPROM or FRAM (§8) |
+| Item | v3.0 | v2.95 |
+|---|---|---|
+| IO1 (gp8–15), IO2 (gp16–22, then gp5 or gp26) | 16 lines, on pins 1–4 and 7–10 of each connector. Pin 5 is ground; pin 6 is the jumper-selected 3.3 V or 5 V | The same, but line 16 is gp26, which is also pin 1 of IO3 |
+| Blue button | gp5, line 16 | gp21, line 14 |
+| Gold button | gp28, not a line | gp22, line 15 |
+| Blue and Gold held at power-up | Factory reset | Nothing: the firmware leaves it out, because two inputs on lines 14 and 15 that read low at power-up, such as two occupied blocks, would wipe the settings. The console's `erase` does it |
+| IC5 | Settings chip: EEPROM or FRAM (§8) | The same |
+
+A button's line is wired to the button and, through 560 Ω, to an LED. If that line is an output, the
+LED lights when the line is high, and the button can't be used: pressing it would short the output
+to ground.
 
 The lines are Pico pins: 3.3 V logic and a few milliamps. They need a driver board for
 relays, lamps or turnout motors.
@@ -261,7 +268,8 @@ The Tower and Signal columns are from the manuals. None of it was tested on thos
 
 Each line has a function: `0` unused, `1` input on when low (with pull-up), `2` input on when
 high, `3` output high when on, `4` output low when on. Lines 1–8 are pins 1–4 and 7–10 of IO1,
-lines 9–16 the same pins of IO2. Line 16 is the Blue button's pin.
+lines 9–16 the same pins of IO2. On a v3.0 board line 16 is the Blue button's pin; on a v2.95
+board lines 14 and 15 are the Blue and Gold buttons' pins (§2).
 
 - An input sends its On and Off events when it changes, after its debounce time. This node's
   conditionals and outputs see those events too.
@@ -494,6 +502,11 @@ library has a class for its kind (`FRAM32`). The EEPROM library stops at 64 KB.
 
 Step 5 relies on JMRI matching settings by name; try it on the bench before relying on it. From
 32 KB to 64 KB every setting is found: the track circuits received move, but keep their names.
+
+The two builds' firmware images name different boards, `node-v3.0` and `node-v3.0-64kb` (or
+`node-v2.95`…), so an update over LCC refuses an image built for the other chip size. Without
+that, a 32 KB image would be taken by a 64 KB node, miss its node ID and write its own defaults
+over the conditionals.
 
 **The firmware checks the chip size at boot.** A 64 KB build on a 32 KB chip doesn't fail: the
 chip ignores the top address bit, so whatever the build keeps above 32 KB, such as the saved
@@ -776,7 +789,7 @@ outputs' events are asked about, and an answer of Out3 sets line 3.
 |---|---|---|
 | L1 | Engine in C, on a PC | **Done 2026-12-12:** tests 1–20 and 23 pass |
 | L2 | Node: 64 conditionals, track circuits, CDI, states, startup, live status, registering events | **Done 2026-12-13:** passes on a PC, and a mast and a crossing gate ran on the bench from JMRI |
-| L3 | Clock times and lines; a converter that gathers the conditionals of other nodes from JMRI backups into one file to restore onto this node; track circuits with a Signal LCC-32H | Tests 21, 22 and 27 pass, and a layout's conditionals run here. **Lines, clock times and the converter written 2026-12-13,** pass on a PC. One layout's backups need 120 conditionals and 38 received track circuits, so **the 64 KB build came forward from L5,** written 2026-12-13: it passes on a PC and builds, not yet tried on a board |
+| L3 | Clock times and lines; a converter that gathers the conditionals of other nodes from JMRI backups into one file to restore onto this node; track circuits with a Signal LCC-32H | Tests 21, 22 and 27 pass, and a layout's conditionals run here. **Lines, clock times and the converter written 2026-12-13,** pass on a PC. One layout's backups need 120 conditionals and 38 received track circuits, so **the 64 KB build came forward from L5,** written 2026-12-13: it passes on a PC and builds, not yet tried on a board. It will be tried on a v2.95 board, so that board became an option the same day (§2) |
 | L4 | Masts on NeoPixel strings, as a Signal LCC-32H drives them, so its masts can move here too | Its own section of this document, written from the 32H's settings first |
 | L5 | FRAM driver fixes. The 64 KB build came forward to L3 | Tests 24–26 pass on each chip |
 | L6 | EventScript on the same node | Its own roadmap |
