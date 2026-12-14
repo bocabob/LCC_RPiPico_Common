@@ -803,13 +803,24 @@ than one node at a time.
 
 **`'N'` provisioning command** (serial handler, always available — not just
 on first boot, so a mis-provisioned node can be corrected without a factory
-reset) — two-step with confirmation to prevent accidental node ID changes:
+reset) — two-step with confirmation to prevent accidental node ID changes.
+The ID's 12 hex digits may be typed together or split by dots, colons, dashes
+or spaces, so the form JMRI shows (`05.01.01.01.94.22`) can be typed or pasted
+as it is. The reply shows the ID as parsed, not the characters typed, so it
+can be checked before `Y` (Rev 36):
 
 ```
-N050101019422        → node replies "Confirm with 'Y' to write 05:01:01:01:94:22"
+N05.01.01.01.94.22   → node replies "Confirm with 'Y' to write node ID 05.01.01.01.94.22"
+N050101019422        → the same
 Y                    → node writes identity block, reboots
 (anything else)      → cancelled
 ```
+
+The handler reads the whole line, and drains what is past its buffer, so no
+part of it is left to run as other commands. Any other character, or a count
+other than 12 digits, gets a usage line and provisions nothing. Until Rev 36
+it read 12 characters and `strtoull`'d them: `N05.01.01.01.94.1A` became
+node ID `00.00.00.00.00.05`.
 
 This `'N'` command joins the serial CLI letters in [§11](#11-serial-cli-conventions)
 and must not collide with the existing table there.
@@ -1276,7 +1287,7 @@ keep these consistent and don't repurpose them for node-specific commands:
 | `m` | Toggle config memory logging |
 | `x` | Load app defaults |
 | `z` | Re-apply config values from NVM |
-| `N` | Provision/re-provision node identity block (see [§7.1](#71-protected-nvm-region-above-config_mem_size)) — two-step with `Y` confirm |
+| `N` | Provision/re-provision node identity block: `N` and 12 hex digits, with or without dots (see [§7.1](#71-protected-nvm-region-above-config_mem_size)) — two-step with `Y` confirm |
 | `f` | Firmware: this image's identity marker and CRC-32, and the upgrade's state ([§10.1](#101-firmware-upgrade-through-lcc)) |
 | `w` | Watchdog: its state, and the longest turn of each loop since the last `w` ([§8.1](#81-hardware-watchdog)) |
 | `W0` / `W1` | Stop `loop()` / `loop1()` on purpose, to test the watchdog: the board resets ([§8.1](#81-hardware-watchdog)) |
@@ -1382,3 +1393,4 @@ Each row bumps `LCC_NODE_STANDARD_REVISION` in `StandardVersion.h` by one — se
 | 33 | 2026-12-08 | The CommandStation's and the Booster's general node work becomes the standard, piloted on `LCC_RPiPico_PixelLights` (`node_backport_plan.md` here). §7: `CDI.xml` is the one source of the layout. `cdi_to_c_array.py --layout` writes `cdi_layout.h`, and `config_mem_t` is `static_assert`ed against it. This replaces the three `Documentation/` artifacts (the user, 2026-12-08), which only Turntable had. §7.1: a version that only appends settings keeps the configuration (`EEPROM_VERSION_APPENDED_FROM`, `EEPROM_APPENDED_ADDR`), and only the appended bytes get defaults. New §8.1: the hardware watchdog over both loops, 3 s, fed by long jobs. §10.1 (4): an image is flashed only when its identity marker names this product, board and chip; writes are placed by address; only a `.bin`; 30 s ends a stopped session; "ready" is retried from `loop()`. New §10.2: the CAN driver resets the controller before `can.begin()` and drops frames when no node acknowledges them. §11: `f`, `w`, `W0`/`W1`. On PixelLights, Phases 1-4 passed the bench on 2026-12-08, and the layout check stops a build with a moved field. Turntable, Roundhouse and Clock_Lights take them next. `StandardVersion.h` is 33. Nodes pick up `"33.<patch>"` at their next release, per §7.3. |
 | 34 | 2026-12-08 | The "Current node projects" note: Turntable, Roundhouse and Clock_Lights took Rev 33 from PixelLights (`node_backport_plan.md` here), and all four were checked against §7–§7.3 and §10.1. Each follows them as written: `_cdi_data[]` and `cdi_layout.h` are what `cdi_to_c_array.py` makes of `CDI.xml`, `config_mem_t` is `static_assert`ed against it, §7.1's registry and appended settings, §7.2's gesture where §7.2 puts it, §7.3's SNIP fields at `33.1` with `CDI.xml` mirroring them, and §10.1's four guards (Turntable's marker names its breakout). §10.1's adoption says the same. PixelLights is benched; the other three are built, not yet benched. `LCC_RPiPico_NodeTest` took §10.2's driver. `StandardVersion.h` is 34. Nodes pick up `"34.<patch>"` at their next release, per §7.3. |
 | 35 | 2026-12-10 | The "Current node projects" note and §10.1's adoption: Turntable, Roundhouse and Clock_Lights passed the backport's bench (`node_backport_bench.md` here) on 2026-12-09 and 2026-12-10, as PixelLights did on 2026-12-08: the firmware upgrade over LCC with its refusals (another product's image, a `.uf2`, Turntable's other breakout, an abandoned upload), the watchdog (`W0`/`W1`, an hour on the bus and one with no cable, the wipes) and the CAN driver. On Turntable a watchdog reset during a move leaves the bridge free until the boot homes it (the backport's Decision 3). `LCC_RPiPico_NodeTest` passed its bench of §10.2's driver. Documentation only, no rule changed. `StandardVersion.h` is 35. Nodes pick up `"35.<patch>"` at their next release, per §7.3. |
+| 36 | 2026-12-14 | §7.1's `'N'` command (and §11's row): the ID's 12 hex digits may be split by dots, colons, dashes or spaces, as JMRI shows them (`N05.01.01.01.94.1A`), or typed together as before, and the reply shows the ID as parsed (`05.01.01.01.94.1A`), not the characters typed. The handler reads the whole line, so none of it is left to run as other commands; any other character, or a count other than 12 digits, gets the usage line. Found on the Logic node's bench (2026-12-14): `N05.01.01.01.94.1A` read 12 characters, `05.01.01.01.`, which `strtoull` took as 0x05, so `Y` wrote node ID 00.00.00.00.00.05 and reset the configuration, and the `94.1A` left over ran as single-letter commands. Fixed in `LCC_RPiPico_Logic` (its PC tests type the dotted and colon forms, a long line and a bad character) and the same code in Booster, Clock_Lights, NodeTest, PixelLights, Roundhouse and Turntable (compiled, not benched). The CommandStation's console reads whole lines and never took the dotted form (it answered `unrecognized command`); it takes it now too (compiled, not benched). `StandardVersion.h` is 36. Nodes pick up `"36.<patch>"` at their next release, per §7.3. |
