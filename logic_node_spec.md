@@ -7,9 +7,10 @@ it later on the same node without moving anything (§14).
 **Status:** the engine (phase L1) and the node's firmware (phase L2) are done. On 2026-12-13 its whole
 bench test passed on one board: a mast and a crossing gate ran from JMRI, their states came back after a
 power cut, and the buttons, the watchdog and the upgrade over LCC worked. Phase L3 has begun: lines,
-clock times, the converter and the 64 KB build (brought forward from L5) are written and pass on a PC,
-not yet on a board. The firmware is in the sibling folder
-`LCC_RPiPico_Logic`, and its README has the bench steps. §13 lists the choices made.
+clock times, the converter and the 64 KB build (brought forward from L5) pass on a PC, and on 2026-12-14
+on a v2.95 board with a 64 KB chip: a layout's 120 converted conditionals were restored onto it and read
+back, and the bench parts for lines and a fast clock passed. Test 27 is still to come. The firmware is in
+the sibling folder `LCC_RPiPico_Logic`, and its README has the bench steps. §13 lists the choices made.
 
 **Credit:** the conditional model, its terms and its setting names come from the Tower LCC
 and Signal LCC manuals by RR-CirKits, Inc. (Dick Bronson). This is an independent
@@ -789,7 +790,7 @@ outputs' events are asked about, and an answer of Out3 sets line 3.
 |---|---|---|
 | L1 | Engine in C, on a PC | **Done 2026-12-12:** tests 1–20 and 23 pass |
 | L2 | Node: 64 conditionals, track circuits, CDI, states, startup, live status, registering events | **Done 2026-12-13:** passes on a PC, and a mast and a crossing gate ran on the bench from JMRI |
-| L3 | Clock times and lines; a converter that gathers the conditionals of other nodes from JMRI backups into one file to restore onto this node; track circuits with a Signal LCC-32H | Tests 21, 22 and 27 pass, and a layout's conditionals run here. **Lines, clock times and the converter written 2026-12-13,** pass on a PC. One layout's backups need 120 conditionals and 38 received track circuits, so **the 64 KB build came forward from L5,** written 2026-12-13: it passes on a PC and builds, not yet tried on a board. It will be tried on a v2.95 board, so that board became an option the same day (§2) |
+| L3 | Clock times and lines; a converter that gathers the conditionals of other nodes from JMRI backups into one file to restore onto this node; track circuits with a Signal LCC-32H | Tests 21, 22 and 27 pass, and a layout's conditionals run here. **Lines, clock times and the converter written 2026-12-13,** pass on a PC. One layout's backups need 120 conditionals and 38 received track circuits, so **the 64 KB build came forward from L5,** written 2026-12-13: it passes on a PC and builds. A v2.95 board became an option the same day (§2), and **on 2026-12-14 the 64 KB build ran on one:** the layout's 120 conditionals, converted, were restored and read back, and the README's bench parts F (lines) and G (a fast clock) passed |
 | L4 | Masts on NeoPixel strings, as a Signal LCC-32H drives them, so its masts can move here too | Its own section of this document, written from the 32H's settings first |
 | L5 | FRAM driver fixes. The 64 KB build came forward to L3 | Tests 24–26 pass on each chip |
 | L6 | EventScript on the same node | Its own roadmap |
