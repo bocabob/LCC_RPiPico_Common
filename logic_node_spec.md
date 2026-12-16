@@ -1,4 +1,4 @@
-# LCC Logic Node Specification: v0.7 (draft, 2026-12-14)
+# LCC Logic Node Specification: v0.8 (draft, 2026-12-16)
 
 One LCC node that holds a layout's logic. It runs the conditionals that Tower LCC and
 Signal LCC users already know, with more of them and a few additions. EventScript can join
@@ -477,9 +477,6 @@ IC5 is an 8-pin, 3.9 mm wide I²C part, and the chips below share its pinout.
 | 24LC512 | EEPROM | 64 KB | 2.5–5.5 V | over 1 million per 128-byte page | 5 ms max | Yes, all v3.x boards |
 | MB85RC256V | FRAM | 32 KB | 2.7–5.5 V | 10¹² per byte | none | Yes, all v3.x boards |
 | MB85RC512T ¹ | FRAM | 64 KB | 1.8–**3.6 V** | 10¹³ per byte | none | 3.3 V only |
-| 24LC1025 | EEPROM | 128 KB | 2.5–5.5 V | over 1 million per 128-byte page | 3 ms typical | Needs driver work and JP6 closed |
-| MB85RC1MT | FRAM | 128 KB | 1.8–**3.6 V** | 10¹³ per byte | none | 3.3 V only; needs driver work |
-| FM24V10 | FRAM | 128 KB | 2.0–**3.6 V** | 10¹⁴ | none | 3.3 V only; needs driver work |
 
 ¹ From Fujitsu's product listing; its datasheet wasn't available. Check it before ordering.
 
@@ -493,9 +490,48 @@ MB85RC256V in a wider 208 mil package; the one to buy is 150 mil.
 **Recommendation:** build for 32 KB first, since every board has it. Fit a 24LC512 when a layout
 needs more than 64 conditionals or 32 received track circuits. 64 KB is the most that today's drivers can address.
 
-**128 KB** isn't planned. These chips answer as two 64 KB halves at two I²C addresses, and not
-the same two: the 24LC1025 uses 0x50 and 0x54, the two FRAMs use 0x50 and 0x51. The FRAM
-library has a class for its kind (`FRAM32`). The EEPROM library stops at 64 KB.
+**128 KB: a possible later enhancement, optional and not planned.** The one layout converted so far
+fits 64 KB. IC5's pads take 1 Mbit chips in the narrow SOIC-8, and four of the five checked work with
+the board as built (checked 2026-12-16 against IC5's footprint and wiring and the datasheets):
+
+| Chip | Type | Supply | Pins 1 / 2 / 3 | When a pin is left open | Page | Works on IC5 as built |
+|---|---|---|---|---|---|---|
+| MB85RC1MT | FRAM | 1.8–**3.6 V** | NC / A1 / A2 | A1, A2 and WP pulled low inside; writes allowed | none | Yes, 3.3 V only |
+| FM24V10 | FRAM | 2.0–**3.6 V** | NC / A1 / A2 | A1, A2 and WP pulled low inside | none | Yes, 3.3 V only |
+| CAT24M01**W** | EEPROM | 1.8–5.5 V | NC / A1 / A2 | A1, A2 and WP pulled low inside | 256 bytes | Yes. `W` is the 150 mil body; `X` is 208 mil and doesn't fit |
+| M24M01-R (SO8N) | EEPROM | 1.8–5.5 V | DU / E1 / E2 | E1 and E2 read as 0; writes allowed | 256 bytes | Yes, with JP8 open: ST allows pin 1 only on ground |
+| 24LC1025 (SN) | EEPROM | 2.5–5.5 V | A0 / A1 / A2 | Nothing pulls them: A0, A1 and WP must be tied, and A2 held high | 128 bytes | **No.** JP6 can hold A2 high, but WP can only be tied high, which protects the whole chip, and left open it floats |
+
+The FRAMs are rated for 10¹³ (MB85RC1MT) and 10¹⁴ (FM24V10) writes per byte. The MB85RC1MT is the
+1 Mbit version of the MB85RC256V. Microchip's AT24CM01 has the same pins and pull-downs as the
+CAT24M01 by Microchip's pin descriptions, so it likely works too, but its datasheet hasn't been read.
+
+A 1 Mbit address needs 17 bits, and the 17th goes in the I²C device byte, so each chip answers as two
+64 KB halves: the four that work at 0x50 and 0x51, the 24LC1025 at 0x50 and 0x54. Nothing else is
+on I²C1, so 0x51 is free. Firmware that knows only 0x50 sees the lower half.
+
+**What it would hold,** doubling the 64 KB layout: 256 conditionals and 128 received track circuits,
+with the settings ending at 34,816. A saved state would need 330 bytes, so records of 512, and about
+94 KB would be left for EventScript, room for 33 slots. The settings would load in about 1 s at
+400 kHz.
+
+**What would limit it before the chip does:**
+- The 255 events of each kind that the library can list (§9). The layout converted so far produces
+  159 events from 120 conditionals, so a layout like it fills the produced list at about 190
+  conditionals. Events past that still work but aren't listed.
+- The engine counts conditionals and track circuits in a byte, so 255 at most, and its saved states
+  hold 128 conditionals (`LOGIC_MAX_CONDITIONALS`).
+- One consumer range for each received track circuit, 130 with the clock's two. That count is the
+  node's own setting (`USER_DEFINED_CONSUMER_RANGE_COUNT`), and the library's index allows 255.
+
+**Work it would need:**
+- **Driver:** the EEPROM library takes 16-bit addresses and stops at 64 KB, so the driver would treat
+  the chip as two 64 KB devices at 0x50 and 0x51. The FRAM library has a class with 32-bit addresses
+  (`FRAM32`). The chip size check (§8.2) would test for 128 KB too.
+- **Engine:** wider counts and larger saved states, with its tests.
+- **Node:** a third layout in `logic_settings.h`, a third CDI made by `make_from_cdi.py`, a third
+  firmware image name (§8.2), and the PC tests built for a third size. On the two EEPROMs a saved
+  state is written in 256-byte pages.
 
 ### 8.2 Changing the chip
 
@@ -598,10 +634,11 @@ difference, ten times over, with the board's 10 kΩ pull-ups (R13, R14). Microch
 ones, or 100 kHz, where the load takes about 1 s without the wait.
 
 **Address and write-protect pins.** Jumpers JP6 (A2), JP7 (A1), JP8 (A0) and JP9 (WP) connect those
-pins to the supply when closed. Leave all four open, except JP6 for a 24LC1025. The schematics
-show nothing holding the pins low when open. The FRAM datasheets read say the chip pulls its
-address pins down inside, but Microchip says to tie them to one side. Today's boards work, but pull-down resistors would be a
-good addition to the next board.
+pins to the supply when closed. Leave all four open, for every chip in §8.1 that works on IC5. The
+schematics show nothing holding the pins low when open. The FRAM datasheets read say the chip pulls its
+address pins down inside, and so do the CAT24M01's and M24M01-R's, but Microchip says to tie them to one
+side. Today's boards work, but pull-down resistors would be a good addition to the next board. With them
+on A0, A1 and WP, it could also take a 24LC1025, with JP6 closed (§8.1).
 
 ## 9. LCC library limits the firmware must handle
 
@@ -812,7 +849,8 @@ small changes in the engine and its tests; 5 to 7 only matter from phase L2 on.
 3. **The first event counts as a change** even when it says "false" (§4.2).
 4. **An exiting false conditional blocks the ones below it** (§4.4).
 5. **Lines are part of this node.** Built in phase L3.
-6. **32 KB first,** 64 KB brought forward to phase L3 for a layout that needs it, 128 KB not planned (§8.1).
+6. **32 KB first,** 64 KB brought forward to phase L3 for a layout that needs it. 128 KB is a possible
+   later enhancement, optional and not planned (§8.1).
 7. **Name:** `LCC_RPiPico_Logic`.
 8. **32 received track circuits on a 32 KB chip,** after the conditionals, at the cost of one of
    EventScript's 8 script slots there (§7.1). Decided 2026-12-14.
@@ -839,6 +877,8 @@ Found while writing this; the EventScript documents haven't been changed.
 - *Signal LCC Manual*, RR-CirKits, rev e, January 2026: logic, masts and track circuits.
 - *Tower LCC Manual*, RR-CirKits, rev f, August 2020: logic, actions and ladder groups.
 - Datasheets read: Microchip 24LC256, 24LC512, 24LC1025; Fujitsu MB85RC256V, MB85RC1MT; Cypress FM24V10.
+  For §8.1's 128 KB chips, on 2026-12-16: Microchip 24LC1025 (DS20001941M), Infineon FM24V10, RAMXEED
+  MB85RC1MT, ST M24M01-R and onsemi CAT24M01; Microchip's online pin descriptions for the AT24CM01.
 - Board netlists exported 2026-12-12 from the KiCad projects: v3.1 (0805 and 1206), v3.0D, v3.0B and
   Lite v3B.
 - Layouts in §7.1 and §7.2 were checked with `cdi_to_c_array.py --layout`.
