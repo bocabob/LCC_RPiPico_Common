@@ -11,6 +11,8 @@ clock times, the converter and the 64 KB build (brought forward from L5) pass on
 on a v2.95 board with a 64 KB chip: a layout's 120 converted conditionals were restored onto it and read
 back, and the bench parts for lines and a fast clock passed. Test 27 is still to come. The firmware is in
 the sibling folder `LCC_RPiPico_Logic`, and its README has the bench steps. §13 lists the choices made.
+Phase L4, the masts, is the Signal node in the sibling folder `LCC_RPiPico_Signal`: its whole bench test,
+this node's parts and its signals', passed on 2026-12-16.
 
 **Credit:** the conditional model, its terms and its setting names come from the Tower LCC
 and Signal LCC manuals by RR-CirKits, Inc. (Dick Bronson). This is an independent
@@ -796,7 +798,7 @@ outputs' events are asked about, and an answer of Out3 sets line 3.
 | L1 | Engine in C, on a PC | **Done 2026-12-12:** tests 1–20 and 23 pass |
 | L2 | Node: 64 conditionals, track circuits, CDI, states, startup, live status, registering events | **Done 2026-12-13:** passes on a PC, and a mast and a crossing gate ran on the bench from JMRI |
 | L3 | Clock times and lines; a converter that gathers the conditionals of other nodes from JMRI backups into one file to restore onto this node; track circuits with a Signal LCC-32H | Tests 21, 22 and 27 pass, and a layout's conditionals run here. **Lines, clock times and the converter written 2026-12-13,** pass on a PC. One layout's backups need 120 conditionals and 38 received track circuits, so **the 64 KB build came forward from L5,** written 2026-12-13: it passes on a PC and builds. A v2.95 board became an option the same day (§2), and **on 2026-12-14 the 64 KB build ran on one:** the layout's 120 conditionals, converted, were restored and read back, and the README's bench parts F (lines) and G (a fast clock) passed |
-| L4 | Masts on NeoPixel strings, as a Signal LCC-32H drives them, so its masts can move here too | Its own section of this document, written from the 32H's settings first |
+| L4 | Masts on NeoPixel strings, as a Signal LCC-32H drives them, so its masts can move here too | Its own document, `signal_node_spec.md` in `LCC_RPiPico_Signal`, written from the 32H's settings first. **Firmware done 2026-12-14; on 2026-12-16 its bench test passed** on a v3.0 board with the 32 KB build: this node's parts A to G, and a mast and a lamp head on WS2811 boards with a 32H's backup restored. Left: a WS2812 string, and a 32H's masts on the layout |
 | L5 | FRAM driver fixes. The 64 KB build came forward to L3 | Tests 24–26 pass on each chip |
 | L6 | EventScript on the same node | Its own roadmap |
 
